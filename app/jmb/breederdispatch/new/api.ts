@@ -1,4 +1,5 @@
-import { saveBreederDispatchTransaction } from "@/lib/data/mutations/breederDispatch";
+import { discardBreederDispatchDraft, saveBreederDispatchTransaction } from "@/lib/data/mutations/breederDispatch";
+import { getProfileByAuthId } from "@/app/admin/user/api";
 import { listAssignedUserFarmOptions } from "@/lib/data/repositories/farmOptions.client";
 import { listBreederEggLayings } from "@/app/jmb/lib/data/repositories/breederEggLaying";
 import { applyPostedFemaleInventoryCorrections } from "@/app/jmb/lib/data/repositories/breederInventoryCorrections";
@@ -84,6 +85,13 @@ async function currentUserId() {
   return data.user.id;
 }
 
+export async function canCorrectPostedBreederDispatch() {
+  const userId = await currentUserId();
+  const profile = await getProfileByAuthId(userId);
+  const active = String(profile?.isactive ?? "").trim().toLowerCase();
+  return Number(profile?.user_type ?? 3) === 1 && ["1", "true", "t", "yes"].includes(active);
+}
+
 function documentNo() {
   const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
   return `BRD-DR-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -129,12 +137,25 @@ export async function listBreederDispatchBuildings() {
   ).values()];
 }
 
-export async function listBreederDispatches() {
-  const { data, error } = await db.from(REGISTER_VIEW).select("*").order("dispatch_date", { ascending: false }).order("id", { ascending: false });
+export async function listBreederDispatches(options: { farmId: string; dateFrom: string; dateTo: string; status: string; search: string; page: number; pageSize: number }) {
+  // A stored farm code may briefly be present while the shared picker resolves it to an ID.
+  if (options.farmId && !/^\d+$/.test(options.farmId)) return { records: [] as BreederDispatchRecord[], total: 0 };
+  let query = db.from(REGISTER_VIEW).select("*", { count: "exact" });
+  if (options.farmId) query = query.eq("farm_id", Number(options.farmId));
+  if (options.dateFrom) query = query.gte("dispatch_date", options.dateFrom);
+  if (options.dateTo) query = query.lte("dispatch_date", options.dateTo);
+  if (options.status !== "All") query = query.eq("status", options.status);
+  const search = options.search.trim();
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, "\\$&").replace(/"/g, '\\"')}%`;
+    query = query.or(["document_no", "farm_name", "destination", "hauler_name", "plate_number"].map((field) => `${field}.ilike."${pattern}"`).join(","));
+  }
+  const from = (options.page - 1) * options.pageSize;
+  const { data, error, count: total } = await query.order("dispatch_date", { ascending: false }).order("id", { ascending: false }).range(from, from + options.pageSize - 1);
   if (error) throw error;
 
   const records = (data ?? []) as BreederDispatchRecord[];
-  if (!records.length) return records;
+  if (!records.length) return { records, total: total ?? 0 };
 
   const { data: session, error: sessionError } = await db.auth.getSession();
   if (sessionError) throw sessionError;
@@ -151,7 +172,21 @@ export async function listBreederDispatches() {
   const result = await readJsonResponse<{ data?: Array<{ dispatch_id: number; building_names: string[] }>; error?: string }>(response, "Unable to load dispatch buildings.");
   const buildingsByDispatch = new Map((result.data ?? []).map((row) => [Number(row.dispatch_id), row.building_names]));
 
-  return records.map((record) => ({ ...record, building_names: buildingsByDispatch.get(record.id) ?? [] }));
+  return { records: records.map((record) => ({ ...record, building_names: buildingsByDispatch.get(record.id) ?? [] })), total: total ?? 0 };
+}
+
+/** Global register totals, loaded separately so they do not delay the current page. */
+export async function getBreederDispatchSummary() {
+  let posted = 0;
+  let units = 0;
+  const farms = new Set<number>();
+  for (let offset = 0; ; offset += SOURCE_PAGE_SIZE) {
+    const { data, error } = await db.from(REGISTER_VIEW).select("id, farm_id, total_qty").eq("status", "Posted").order("id").range(offset, offset + SOURCE_PAGE_SIZE - 1);
+    if (error) throw error;
+    for (const row of data ?? []) { posted++; farms.add(Number(row.farm_id)); units += count(row.total_qty); }
+    if ((data?.length ?? 0) < SOURCE_PAGE_SIZE) break;
+  }
+  return { posted, farms: farms.size, units };
 }
 
 // Retained as the shared live-bird balance provider used by Breeder Cleanup.
@@ -409,7 +444,20 @@ export async function cancelBreederDispatch(id: number, reason: string) {
   if (error) throw error; return data;
 }
 
-export async function deleteBreederDispatchDraft(id: number) {
-  const { error } = await db.from(HEADER_TABLE).delete().eq("id", id).eq("status", "Draft");
+export async function correctPostedBreederDispatchDate(id: number, dispatchDate: string, reason: string) {
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid breeder dispatch.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dispatchDate)) throw new Error("Corrected dispatch date is required.");
+  if (!reason.trim()) throw new Error("Correction reason is required.");
+
+  const { data, error } = await db.rpc("correct_posted_breeder_dispatch_date", {
+    p_dispatch_id: id,
+    p_dispatch_date: dispatchDate,
+    p_reason: reason.trim(),
+  });
   if (error) throw error;
+  return Number(data);
+}
+
+export async function deleteBreederDispatchDraft(id: number) {
+  await discardBreederDispatchDraft(id);
 }
