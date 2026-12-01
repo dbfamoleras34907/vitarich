@@ -17,8 +17,9 @@ import {
   Search,
   UsersRound,
 } from "lucide-react";
-import SearchableCombobox from "@/components/SearchableCombobox";
 import BroilerCycleSelect from "@/components/broiler/BroilerCycleSelect";
+import { AssignedTaBadgeGroup } from "@/components/farms/AssignedTaBadgeGroup";
+import UserFarmSearchCombobox from "@/components/ui/UserFarmSearchCombobox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { assignedUserLabel } from "@/components/farm-assignment/AssignedUserDisplay";
@@ -156,6 +157,9 @@ export default function Layout() {
   const [buildings, setBuildings] = useState<FarmBuildingListRow[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(false);
   const [buildingError, setBuildingError] = useState("");
+  const [assignedTas, setAssignedTas] = useState<FarmAssignedUser[]>([]);
+  const [loadingAssignedTas, setLoadingAssignedTas] = useState(false);
+  const [assignedTaError, setAssignedTaError] = useState(false);
   const [openingAction, setOpeningAction] = useState<string | null>(null);
   const [reverseTarget, setReverseTarget] = useState<FarmBuildingListRow | null>(null);
   const [reverseReason, setReverseReason] = useState("");
@@ -215,35 +219,39 @@ export default function Layout() {
     [effectiveSelectedFarmId, farms],
   );
 
-  useEffect(() => { setSelectedCycleId(""); }, [effectiveSelectedFarmId]);
-
   useEffect(() => {
-    if (!selectedFarm) {
-      setAssignedTAs([]);
-      setAssignedTaStatus("idle");
+    const farmId = Number(selectedFarm?.id);
+    const farmCode = String(selectedFarm?.code ?? "").trim();
+
+    if (!Number.isSafeInteger(farmId) || farmId <= 0 || !farmCode) {
+      setAssignedTas([]);
+      setAssignedTaError(false);
+      setLoadingAssignedTas(false);
       return;
     }
 
     let cancelled = false;
-    setAssignedTAs([]);
-    setAssignedTaStatus("loading");
+    setAssignedTas([]);
+    setAssignedTaError(false);
+    setLoadingAssignedTas(true);
 
     listFarmAssignedUsers(
-      [{ id: selectedFarm.id, code: selectedFarm.code }],
+      [{ id: farmId, code: farmCode }],
       [USER_TYPES.ADMIN, USER_TYPES.USER],
       { activeUsersOnly: true },
     )
       .then(assignments => {
-        if (cancelled) return;
-        setAssignedTAs(assignments.get(selectedFarm.id) ?? []);
-        setAssignedTaStatus("idle");
+        if (!cancelled) setAssignedTas(assignments.get(farmId) ?? []);
       })
       .catch(error => {
-        console.error(error);
+        console.error("Assigned TA lookup error:", error);
         if (!cancelled) {
-          setAssignedTAs([]);
-          setAssignedTaStatus("error");
+          setAssignedTas([]);
+          setAssignedTaError(true);
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAssignedTas(false);
       });
 
     return () => {
@@ -251,13 +259,7 @@ export default function Layout() {
     };
   }, [selectedFarm]);
 
-  const farmOptions = useMemo(
-    () => farms.map(farm => ({
-      code: String(farm.id),
-      name: farm.code ? `${farm.code} - ${farm.name ?? ""}` : farm.name ?? String(farm.id),
-    })),
-    [farms],
-  );
+  useEffect(() => { setSelectedCycleId(""); }, [effectiveSelectedFarmId]);
 
   const visibleBuildings = useMemo(() => {
     return [...buildings].sort(compareBuildingsByCode);
@@ -437,17 +439,14 @@ export default function Layout() {
         <div className="border-b bg-muted/25 p-3">
           <div className="grid gap-3 lg:grid-cols-[minmax(280px,0.8fr)_minmax(420px,1.2fr)] lg:items-end">
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Farm</label>
-                <SearchableCombobox
-                  items={farmOptions}
-                  value={effectiveSelectedFarmId}
-                  onValueChange={setSelectedFarmId}
-                  placeholder="Select farm..."
-                  showCode
-                  className="w-full"
-                />
-              </div>
+              <UserFarmSearchCombobox
+                label="Farm"
+                required
+                farmType="BR"
+                value={effectiveSelectedFarmId}
+                onValueChange={setSelectedFarmId}
+                className="w-full"
+              />
               <BroilerCycleSelect
                 farmId={selectedFarm?.id}
                 value={selectedCycleId}
@@ -481,25 +480,13 @@ export default function Layout() {
               <div className="mt-0.5 break-words text-xs font-medium leading-4" title={value}>{value}</div>
             </div>
           ))}
-        </div>
-
-        <div className="border-t bg-card px-3 py-2">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Assigned TA</div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {assignedTaStatus === "loading" ? (
-              <Badge variant="secondary">Loading...</Badge>
-            ) : assignedTaStatus === "error" ? (
-              <Badge variant="outline">Unavailable</Badge>
-            ) : assignedTAs.length > 0 ? (
-              assignedTAs.map(user => (
-                <Badge key={user.id} variant="secondary">
-                  {assignedUserLabel(user)}
-                </Badge>
-              ))
-            ) : (
-              <Badge variant="outline">Unassigned</Badge>
-            )}
-          </div>
+          <AssignedTaBadgeGroup
+            users={assignedTas}
+            loading={loadingAssignedTas}
+            error={assignedTaError}
+            waitingForFarm={!selectedFarm}
+            className="col-span-2 bg-card px-3 py-2 sm:col-span-4 xl:col-span-5"
+          />
         </div>
       </PageSection>
 

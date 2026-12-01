@@ -72,6 +72,7 @@ import {
 import { getBrDeliverySettings } from '@/app/brd/dr/settings/api'
 import { getBrCleanupSettings } from '@/app/brd/cu/settings/api'
 import CleanupReversalButton from '@/app/brd/cu/CleanupReversalButton'
+import type { CombinedTransactionFormProps } from '@/lib/types/combinedTransaction'
 import { getCleanupCycleInventoryBatches } from '@/lib/data/repositories/brCleanup'
 import { getPostgresErrorMessage } from '@/lib/data/errors/postgres'
 import {
@@ -339,7 +340,7 @@ const normalizeLineCount = (value: string) =>
 
 type GoodsIssueFormMode = 'draft' | 'post'
 
-type NewGoodsIssueProps = {
+type NewGoodsIssueProps = CombinedTransactionFormProps & {
   mode?: GoodsIssueFormMode
   triggeredBy?: string
   documentPrefix?: string
@@ -370,9 +371,11 @@ type NewGoodsIssueProps = {
   showRemarksInActionRow?: boolean
 }
 
-function GoodsIssueLoadingShell() {
+function GoodsIssueLoadingShell({ embedded = false }: { embedded?: boolean }) {
+  const Shell = embedded ? 'div' : PageShell
+
   return (
-    <PageShell>
+    <Shell className={embedded ? 'min-w-0 space-y-3' : undefined}>
       <div className="flex items-center justify-between gap-3">
         <div className="h-6 w-56 rounded bg-muted" />
         <div className="h-8 w-24 rounded-md bg-muted" />
@@ -387,7 +390,7 @@ function GoodsIssueLoadingShell() {
           ))}
         </div>
       </PageSection>
-    </PageShell>
+    </Shell>
   )
 }
 
@@ -420,6 +423,9 @@ export default function NewGoodsIssue({
   showLineVariance = false,
   lockedLineQuantityEditable = false,
   showRemarksInActionRow = false,
+  embedded = false,
+  onSaved,
+  onTransactionDateChange,
 }: NewGoodsIssueProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -2449,15 +2455,60 @@ export default function NewGoodsIssue({
     const getDocumentLineNumber = (line: GoodsIssueLine) =>
       lineNumberByAllocationGroup.get(getAllocationGroupKey(line)) ?? 1
 
+    if (isCleanup) {
+      const unbalancedLine = linesToSave.find(line =>
+        Math.abs(Number(line.varianceQty ?? 0)) > QUANTITY_TOLERANCE,
+      )
+      if (unbalancedLine) {
+        toast(`Line ${getDocumentLineNumber(unbalancedLine)}: Clean Up Variance is required to be Zero (0) before saving.`)
+        return
+      }
+    }
+
     let cleanupTypeAllocationsToSave: CleanupTypeAllocation[] = issue.cleanupTypeAllocations ?? []
     if (isCleanup) {
-      const validation = validateCleanupTypeAllocations(
-        linesToSave,
-        cleanupTypeAllocationsToSave,
+      const cleanupGroups = new Map<string, GoodsIssueLine[]>()
+      linesToSave.forEach(line => {
+        const key = cleanupAllocationScopeKey(line)
+        cleanupGroups.set(key, [...(cleanupGroups.get(key) ?? []), line])
+      })
+      cleanupTypeAllocationsToSave = cleanupTypeAllocationsToSave.filter(allocation =>
+        cleanupGroups.has(cleanupAllocationScopeKey(allocation)),
       )
-      cleanupTypeAllocationsToSave = validation.allocations
-      if (validation.invalid) {
-        showCleanupTypeAllocationError(validation.invalid, linesToSave)
+
+      const invalidAllocation = Array.from(cleanupGroups.entries())
+        .map(([key, group]) => {
+          const lineQuantity = cleanupLineGroupQuantity(group)
+          // A zero-balance closeout has no cleanup quantity to classify.
+          if (Math.abs(lineQuantity) <= QUANTITY_TOLERANCE) return null
+
+          const allocations = cleanupTypeAllocationsToSave.filter(allocation =>
+            cleanupAllocationScopeKey(allocation) === key,
+          )
+          if (allocations.length === 0) return { group, message: 'Cleanup Type allocation is required.' }
+          if (allocations.some(allocation => !allocation.remarks.trim())) {
+            return { group, message: 'Remarks are required for every Cleanup Type.' }
+          }
+          if (allocations.some(allocation => !Number.isFinite(allocation.quantity) || allocation.quantity < 0)) {
+            return { group, message: 'Cleanup Type Quantity must be zero or greater.' }
+          }
+          const typeIds = allocations.map(allocation => allocation.cleanupTypeId)
+          if (new Set(typeIds).size !== typeIds.length) {
+            return { group, message: 'Each Cleanup Type can appear only once.' }
+          }
+          const allocatedTotal = allocations.reduce((total, allocation) => total + allocation.quantity, 0)
+          if (Math.abs(allocatedTotal - lineQuantity) > QUANTITY_TOLERANCE) {
+            return {
+              group,
+              message: `Cleanup Type Quantity must total ${formatQuantity(lineQuantity)} ${group[0]?.altUom ?? ''}.`.trim(),
+            }
+          }
+          return null
+        })
+        .find((result): result is { group: GoodsIssueLine[]; message: string } => result !== null)
+
+      if (invalidAllocation) {
+        toast(`Line ${getDocumentLineNumber(invalidAllocation.group[0])}: ${invalidAllocation.message}`)
         return
       }
     }
@@ -2640,6 +2691,15 @@ export default function NewGoodsIssue({
 
       toast(posting ? `${listLabel} posted successfully.` : `${listLabel} draft saved.`)
 
+      if (onSaved) {
+        onSaved({
+          id: savedIssue?.id ?? null,
+          date: savedIssue?.issueDate || issueToSave.issueDate,
+          status: savedIssue?.status || targetStatus,
+        })
+        return
+      }
+
       if (posting) {
         router.push(basePath)
         return
@@ -2657,7 +2717,7 @@ export default function NewGoodsIssue({
     }
   }
 
-  if (!issue) return <GoodsIssueLoadingShell />
+  if (!issue) return <GoodsIssueLoadingShell embedded={embedded} />
 
   const activeBatchLine = issue.lines.find(line => line.id === activeBatchLineId) ?? null
   const activeBatchAllocationLines = activeBatchLine
@@ -2790,13 +2850,17 @@ export default function NewGoodsIssue({
       label: issueDateLabel,
       content: (
         <label className="relative">
-          <CalendarDays className="pointer-events-none absolute left-3 top-2.5 size-4" />
+          {!isBroilerCycleIssue && <CalendarDays className="pointer-events-none absolute left-3 top-2.5 size-4" />}
           <Input
             type="date"
             value={triggeredBy === 'BR-DR' && issue.status === 'Draft' ? today() : issue.issueDate}
             disabled={triggeredBy === 'BR-DR'}
-            onChange={event => setIssue(current => current ? { ...current, issueDate: event.target.value } : current)}
-            className="pl-9"
+            onChange={event => {
+              const date = event.target.value
+              setIssue(current => current ? { ...current, issueDate: date } : current)
+              onTransactionDateChange?.(date)
+            }}
+            className={isBroilerCycleIssue ? undefined : 'pl-9'}
           />
         </label>
       ),
@@ -2818,10 +2882,11 @@ export default function NewGoodsIssue({
     ...(isBroilerCycleIssue
       ? [{
           key: 'cycle',
-          label: '',
+          label: 'Cycle',
           content: (
             issue.status === 'Draft' ? (
               <BroilerCycleSelect
+                label=""
                 farmId={issue.farmId}
                 value={issue.farmCycleId == null ? '' : String(issue.farmCycleId)}
                 label="Cycle #"
@@ -2834,10 +2899,7 @@ export default function NewGoodsIssue({
                 } : current)}
               />
             ) : (
-              <div className="space-y-2">
-                <Label>Cycle #</Label>
-                <Input value={issue.farmCycleMask || issue.lines[0]?.cycleMask || '-'} readOnly className="bg-muted/40" />
-              </div>
+              <Input value={issue.farmCycleMask || issue.lines[0]?.cycleMask || '-'} readOnly className="bg-muted/40" />
             )
           ),
         }]
@@ -2892,10 +2954,17 @@ export default function NewGoodsIssue({
         }]
       : []),
   ]
+  const displayedHeaderComponentList = isBroilerCycleIssue
+    ? ['gi-no', 'farm', 'issue-date', 'cycle'].flatMap(key =>
+        headerComponentList.filter(field => field.key === key),
+      )
+    : headerComponentList
+
+  const Shell = embedded ? 'div' : PageShell
 
   return (
-    <PageShell>
-      <PageHeader>
+    <Shell className={embedded ? 'min-w-0 space-y-3' : undefined}>
+      {!embedded && <PageHeader>
         <Breadcrumb
           SecondPreviewPageName={parentLabel}
           SecondPreviewPageLink={parentLink}
@@ -2909,10 +2978,10 @@ export default function NewGoodsIssue({
             {listLabel} List
           </Button>
         </PageHeaderActions>
-      </PageHeader>
+      </PageHeader>}
 
       <PageSection>
-        <GoodsIssueHeaderSection fields={headerComponentList} />
+        <GoodsIssueHeaderSection fields={displayedHeaderComponentList} balanced={isBroilerCycleIssue} />
 
         <div className="border-t p-3">
           <Tabs value={activeIssueTab} onValueChange={setActiveIssueTab} className="space-y-2">
@@ -3767,7 +3836,7 @@ export default function NewGoodsIssue({
                   </div>
                   {isCleanup && (
                     <div className="rounded-md border px-3 py-2">
-                      <div className="text-muted-foreground">Total Variance</div>
+                      <div className="text-muted-foreground">Total Variance (Required: 0)</div>
                       <div className="font-semibold tabular-nums">{formatQuantity(cleanupVarianceTotal)}</div>
                     </div>
                   )}
@@ -3831,7 +3900,7 @@ export default function NewGoodsIssue({
                   <span className="font-semibold tabular-nums">{formatQuantity(totalQuantity)}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Total Variance</span>
+                  <span className="text-muted-foreground">Total Variance (Required: 0)</span>
                   <span className="font-semibold tabular-nums">{formatQuantity(cleanupVarianceTotal)}</span>
                 </div>
               </div>
@@ -3947,6 +4016,6 @@ export default function NewGoodsIssue({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </PageShell>
+    </Shell>
   )
 }
