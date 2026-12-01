@@ -558,6 +558,7 @@ export interface NavChild extends NavPermission {
   type: NavItemType;
   title: string;
   url: string;
+  permissionTitle?: string;
   permissionUrl?: string;
   newDocumentUrl?: string;
   hideFromNavigation?: boolean;

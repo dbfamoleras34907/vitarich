@@ -2886,7 +2886,6 @@ export default function NewGoodsIssue({
           content: (
             issue.status === 'Draft' ? (
               <BroilerCycleSelect
-                label=""
                 farmId={issue.farmId}
                 value={issue.farmCycleId == null ? '' : String(issue.farmCycleId)}
                 label="Cycle #"
