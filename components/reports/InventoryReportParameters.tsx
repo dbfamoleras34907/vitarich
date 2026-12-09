@@ -33,6 +33,7 @@ type Props = {
   onToChange: (value: string) => void
   loading: boolean
   onGenerate: () => void
+  className?: string
   children?: React.ReactNode
 }
 
@@ -52,6 +53,7 @@ export default function InventoryReportParameters({
   onToChange,
   loading,
   onGenerate,
+  className = 'md:grid-cols-2 lg:grid-cols-[minmax(200px,1fr)_minmax(250px,1.4fr)_minmax(140px,.8fr)_minmax(140px,.8fr)_auto_auto]',
   children,
 }: Props) {
   const [warehouseSearch, setWarehouseSearch] = useState('')
@@ -72,7 +74,7 @@ export default function InventoryReportParameters({
     && filteredWarehouses.every(warehouse => selectedCodes.includes(warehouse.code))
 
   return (
-    <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2 lg:grid-cols-[minmax(200px,1fr)_minmax(250px,1.4fr)_minmax(140px,.8fr)_minmax(140px,.8fr)_auto_auto]">
+    <div className={`grid grid-cols-1 items-end gap-3 ${className}`}>
       <SearchableCombobox
         label="Farm"
         required

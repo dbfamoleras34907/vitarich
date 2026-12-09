@@ -45,6 +45,19 @@ export type WarehouseReportRow = {
   runningBalance: number
 }
 
+export type WarehouseBatchSummary = Pick<
+  WarehouseReportRow,
+  'warehouseCode' | 'warehouseName' | 'itemCode' | 'itemName' | 'batchNumber' | 'beginningBalance' | 'inQty' | 'outQty'
+> & {
+  id: string
+  endingBalance: number
+}
+
+export type WarehouseMovementReport = {
+  rows: WarehouseReportRow[]
+  batchSummaries: WarehouseBatchSummary[]
+}
+
 export type WarehouseReportFilters = {
   farmId: number
   warehouseCodes: string[]
@@ -367,30 +380,66 @@ export async function getWarehouseReportWarehouses(farmId: number): Promise<Ware
 }
 
 export async function getWarehouseReport(filters: WarehouseReportFilters): Promise<WarehouseReportRow[]> {
-  if (!Number.isInteger(filters.farmId) || filters.farmId <= 0 || filters.warehouseCodes.length === 0) return []
+  return (await getWarehouseMovementReport(filters, false)).rows
+}
+
+export async function getWarehouseMovementReport(
+  filters: WarehouseReportFilters,
+  includeBatchSummaries = true,
+): Promise<WarehouseMovementReport> {
+  const empty = { rows: [], batchSummaries: [] }
+  if (!Number.isInteger(filters.farmId) || filters.farmId <= 0 || filters.warehouseCodes.length === 0) return empty
 
   const allowedWarehouses = await getWarehouseReportWarehouses(filters.farmId)
   const allowedCodeSet = new Set(allowedWarehouses.map(warehouse => warehouse.code.toUpperCase()))
   const warehouseCodes = filters.warehouseCodes.filter(code => allowedCodeSet.has(code.toUpperCase()))
-  if (warehouseCodes.length === 0) return []
+  if (warehouseCodes.length === 0) return empty
 
   const postings = await getAllPostings(warehouseCodes, filters.to)
   const fromTimestamp = filters.from ? new Date(`${filters.from}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY
   const openingByKey = new Map<string, number>()
+  const batchTotals = new Map<string, Omit<WarehouseBatchSummary, 'warehouseName' | 'itemName' | 'endingBalance'> & { hasMovement: boolean }>()
+  const periodPostings: PostingRow[] = []
 
   for (const posting of postings) {
     const timestamp = new Date(String(posting.created_at ?? '')).getTime()
-    if (timestamp >= fromTimestamp) continue
-    const key = balanceKey(posting, filters.separateByBatch)
-    openingByKey.set(key, (openingByKey.get(key) ?? 0) + signedQty(posting))
+    const inPeriod = timestamp >= fromTimestamp
+    const movement = signedQty(posting)
+    if (inPeriod) {
+      periodPostings.push(posting)
+    } else {
+      const key = balanceKey(posting, filters.separateByBatch)
+      openingByKey.set(key, (openingByKey.get(key) ?? 0) + movement)
+    }
+
+    if (!includeBatchSummaries) continue
+    const key = balanceKey(posting, true)
+    const summary = batchTotals.get(key) ?? {
+      id: key,
+      warehouseCode: String(posting.warehouse_code ?? '').trim(),
+      itemCode: String(posting.item_code ?? '').trim(),
+      batchNumber: batchReference(posting),
+      beginningBalance: 0,
+      inQty: 0,
+      outQty: 0,
+      hasMovement: false,
+    }
+    if (inPeriod) {
+      summary.hasMovement = true
+      if (movement < 0) summary.outQty -= movement
+      else summary.inQty += movement
+    } else {
+      summary.beginningBalance += movement
+    }
+    batchTotals.set(key, summary)
   }
+  const activeBatches = Array.from(batchTotals.values())
+    .filter(summary => summary.hasMovement || Math.abs(summary.beginningBalance) >= 0.0000005)
 
-  const periodPostings = postings.filter(posting => {
-    const timestamp = new Date(String(posting.created_at ?? '')).getTime()
-    return timestamp >= fromTimestamp
-  })
-
-  const itemCodes = Array.from(new Set(periodPostings.map(row => String(row.item_code ?? '').trim()).filter(Boolean)))
+  const itemCodes = Array.from(new Set([
+    ...periodPostings.map(row => String(row.item_code ?? '').trim()),
+    ...activeBatches.map(row => row.itemCode),
+  ].filter(Boolean)))
   const [{ data: itemRows, error: itemError }, { data: warehouseRows, error: warehouseError }, documentLabels] =
     await Promise.all([
       itemCodes.length
@@ -413,7 +462,7 @@ export async function getWarehouseReport(filters: WarehouseReportFilters): Promi
   ]))
   const runningByKey = new Map(openingByKey)
 
-  return periodPostings.map(posting => {
+  const rows = periodPostings.map(posting => {
     const key = balanceKey(posting, filters.separateByBatch)
     const beginningBalance = openingByKey.get(key) ?? 0
     const movement = signedQty(posting)
@@ -449,4 +498,25 @@ export async function getWarehouseReport(filters: WarehouseReportFilters): Promi
       runningBalance,
     }
   })
+
+  const batchSummaries = activeBatches.map(({
+    id, warehouseCode, itemCode, batchNumber, beginningBalance, inQty, outQty,
+  }) => ({
+    id,
+    warehouseCode,
+    warehouseName: warehouseNames.get(warehouseCode.toUpperCase()) ?? '',
+    itemCode,
+    itemName: itemNames.get(itemCode.toUpperCase()) ?? '',
+    batchNumber,
+    beginningBalance: Number(beginningBalance.toFixed(6)),
+    inQty: Number(inQty.toFixed(6)),
+    outQty: Number(outQty.toFixed(6)),
+    endingBalance: Number((beginningBalance + inQty - outQty).toFixed(6)),
+  })).sort((left, right) =>
+    left.warehouseCode.localeCompare(right.warehouseCode)
+    || left.itemCode.localeCompare(right.itemCode)
+    || left.batchNumber.localeCompare(right.batchNumber),
+  )
+
+  return { rows, batchSummaries }
 }

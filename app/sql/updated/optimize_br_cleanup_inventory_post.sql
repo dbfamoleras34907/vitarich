@@ -83,4 +83,51 @@ begin
 end;
 $patch$;
 
+-- The variance trigger runs after the main posting trigger. Restrict its
+-- ledger input by normalized key while keeping its existing grouping and join
+-- rules for both original and consolidated placement batches.
+do $variance_patch$
+declare
+  v_definition text;
+  v_original text;
+  v_legacy_scan text := $variance_old$    from public.inventory_postings posting
+    group by$variance_old$;
+  v_scoped_scan text := $variance_new$    from (
+      select distinct
+        upper(btrim(expected.item_code)) as item_code,
+        upper(btrim(expected.warehouse_code)) as warehouse_code,
+        upper(btrim(expected.batch_number)) as batch_number
+      from expected_batches expected
+    ) variance_key
+    cross join lateral (
+      select ledger.item_code, ledger.warehouse_code, ledger.batch_number,
+        ledger.ref, ledger.transfer_type, ledger.qty
+      from public.inventory_postings ledger
+      where upper(btrim(ledger.item_code)) = variance_key.item_code
+        and upper(btrim(ledger.warehouse_code)) = variance_key.warehouse_code
+        and upper(btrim(coalesce(ledger.batch_number, ledger.ref)))
+          is not distinct from variance_key.batch_number
+      -- Keep the ledger lookup correlated to one variance key.
+      offset 0
+    ) posting
+    group by$variance_new$;
+begin
+  select replace(pg_get_functiondef('public.post_br_cleanup_variance_inventory()'::regprocedure), chr(13), '')
+  into v_original;
+
+  if position(v_scoped_scan in v_original) > 0 then
+    return;
+  end if;
+
+  if position('), expected_batches as (' in v_original) = 0
+     or position('join on_hand stock' in v_original) = 0
+     or position(v_legacy_scan in v_original) = 0 then
+    raise exception 'The deployed post_br_cleanup_variance_inventory function does not match the expected version; no changes applied.';
+  end if;
+
+  v_definition := replace(v_original, v_legacy_scan, v_scoped_scan);
+  execute v_definition;
+end;
+$variance_patch$;
+
 commit;

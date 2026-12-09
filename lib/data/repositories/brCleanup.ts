@@ -2,14 +2,21 @@ import { db } from '@/lib/Supabase/supabaseClient'
 import type { GoodsIssue } from '@/app/inv/gi/api'
 import { getBatchTransactionTrail } from '@/lib/data/repositories/batchTransactionTrail'
 
-function cleanupDatabaseError(error: { code?: string; message?: string; details?: string; hint?: string }): Error {
+type CleanupOperation = 'inventory lookup' | 'save' | 'post' | 'reverse'
+
+function cleanupDatabaseError(
+  error: { code?: string; message?: string; details?: string; hint?: string },
+  operation: CleanupOperation,
+): Error {
   if (error.code === 'PGRST202') {
-    return new Error('Cycle inventory needs a database update before it can load. Ask your administrator to install the cycle-scoped inventory update, then retry.')
+    return new Error(operation === 'inventory lookup'
+      ? 'Cycle inventory needs a database update before it can load. Ask your administrator to install the cycle-scoped inventory update, then retry.'
+      : `Clean Up ${operation} is unavailable. Ask your administrator to check the database deployment.`)
   }
   if (error.code === '57014') {
-    return new Error('Cycle inventory lookup timed out. Apply the cycle-scoped inventory update, then retry.')
+    return new Error(`Clean Up ${operation} timed out. Try again. If it keeps happening, contact your administrator.`)
   }
-  return new Error([error.message, error.details, error.hint].filter(Boolean).join(' ') || 'Unable to access cycle inventory data.')
+  return new Error([error.message, error.details, error.hint].filter(Boolean).join(' ') || `Clean Up ${operation} failed.`)
 }
 
 export type BrCleanupDraftIdentity = {
@@ -60,7 +67,7 @@ export async function getBroilerCycleInventoryBatches(farmId: number, farmCycleI
     p_farm_id: farmId,
     p_farm_cycle_id: farmCycleId,
   })
-  if (error) throw cleanupDatabaseError(error)
+  if (error) throw cleanupDatabaseError(error, 'inventory lookup')
   return (data ?? []) as CleanupCycleInventoryBatch[]
 }
 
@@ -124,7 +131,7 @@ export async function saveBroilerCleanup(issue: GoodsIssue) {
   const { data, error } = await db.rpc('save_br_cleanup_transaction', {
     p_document: { ...issue, lines: issue.lines },
   })
-  if (error) throw cleanupDatabaseError(error)
+  if (error) throw cleanupDatabaseError(error, issue.status === 'Posted' ? 'post' : 'save')
   return data as { header: unknown; lines: unknown[]; allocations?: unknown[] } | null
 }
 
@@ -133,5 +140,5 @@ export async function reverseBroilerCleanup(documentId: number, reason: string):
     p_cleanup_id: documentId,
     p_reason: reason.trim(),
   })
-  if (error) throw cleanupDatabaseError(error)
+  if (error) throw cleanupDatabaseError(error, 'reverse')
 }

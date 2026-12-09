@@ -26,6 +26,8 @@ For an existing database with the prerequisites installed, `app/sql/updated/depl
 
 Deploy the SQL before releasing the form. The zero-quantity migration patches the existing posting function, preserves its age/variance implementation, checks that the patch matched, and can be reapplied. Reapplying an older canonical or repair Clean Up script afterward requires reapplying this migration.
 
+After the posting functions are installed, apply [the Clean Up posting optimization](../app/sql/updated/optimize_br_cleanup_inventory_post.sql). It scopes the main and variance inventory lookups to the document’s batch keys. Reapply it if an older Clean Up schema or repair script replaces either trigger function.
+
 September 12 verification: the combined deployment file was applied twice successfully to a fresh disposable PostgreSQL database, and all cleanup assertions passed afterward. The application building-selection regression, focused ESLint, and full TypeScript checks also passed. Target deployment remains unverified; the configured API keys do not provide a database migration connection.
 
 The shared `brCleanup` repository saves through the SECURITY INVOKER transaction RPC. It resolves farm snapshots from `public.farms`, retains table RLS and grants, and atomically saves the header, lines, posting, cycle closure and outbox event. The existing number-based draft recovery now happens inside that transaction. Identical request retries return the saved result.

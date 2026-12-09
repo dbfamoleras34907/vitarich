@@ -1,4 +1,4 @@
-import type { WarehouseReportRow } from './api'
+import type { WarehouseBatchSummary, WarehouseReportRow } from './api'
 
 const escapeHtml = (value: unknown) => String(value ?? '')
   .replace(/&/g, '&amp;')
@@ -7,14 +7,12 @@ const escapeHtml = (value: unknown) => String(value ?? '')
   .replace(/"/g, '&quot;')
 
 const quantity = (value: number) => Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 6 })
+type PrintDates = { from: string; to: string }
 
 export function printWarehouseReport(
   rows: WarehouseReportRow[],
-  options: { from: string; to: string; includeBatch: boolean },
+  options: PrintDates & { includeBatch: boolean },
 ) {
-  const printWindow = window.open('', '_blank')
-  if (!printWindow) throw new Error('Allow pop-ups to print or save the report as PDF.')
-
   const batchHeader = options.includeBatch ? '<th>Batch</th>' : ''
   const body = rows.map(row => `<tr>
     <td>${escapeHtml(new Date(row.createdAt).toLocaleString('en-PH'))}</td>
@@ -31,7 +29,34 @@ export function printWarehouseReport(
     <td class="number">${quantity(row.runningBalance)}</td>
   </tr>`).join('')
 
-  printWindow.document.write(`<!doctype html><html><head><title>Warehouse Report</title>
+  printWarehouseTable('Warehouse Report', options, `
+      <th>Date/Time</th><th>Warehouse</th><th>Document Type</th><th>Document No.</th>
+      <th>Reference</th><th>Item</th>${batchHeader}<th>Type</th>
+      <th>Beginning Balance</th><th>IN</th><th>OUT</th><th>Running Total</th>
+  `, body)
+}
+
+export function printWarehouseBatchSummary(rows: WarehouseBatchSummary[], dates: PrintDates) {
+  const body = rows.map(row => `<tr>
+    <td>${escapeHtml(`${row.warehouseCode} - ${row.warehouseName}`)}</td>
+    <td>${escapeHtml(`${row.itemCode} - ${row.itemName}`)}</td>
+    <td>${escapeHtml(row.batchNumber || '-')}</td>
+    <td class="number">${quantity(row.beginningBalance)}</td>
+    <td class="number">${quantity(row.inQty)}</td>
+    <td class="number">${quantity(row.outQty)}</td>
+    <td class="number">${quantity(row.endingBalance)}</td>
+  </tr>`).join('')
+  printWarehouseTable('Warehouse Report – Batch Summary', dates, `
+    <th>Warehouse</th><th>Item</th><th>Batch</th>
+    <th>Beginning Balance</th><th>IN</th><th>OUT</th><th>Ending Balance</th>
+  `, body)
+}
+
+function printWarehouseTable(title: string, dates: PrintDates, headers: string, body: string) {
+  const printWindow = window.open('', '_blank')
+  if (!printWindow) throw new Error('Allow pop-ups to print or save the report as PDF.')
+
+  printWindow.document.write(`<!doctype html><html><head><title>${escapeHtml(title)}</title>
     <style>
       @page { size: landscape; margin: 10mm; }
       body { font-family: Arial, sans-serif; color: #1c1917; font-size: 10px; }
@@ -42,13 +67,9 @@ export function printWarehouseReport(
       th { background: #e7e5e4; white-space: nowrap; }
       .number { text-align: right; white-space: nowrap; }
     </style></head><body>
-    <h1>Warehouse Report</h1>
-    <p>${escapeHtml(options.from || 'Beginning')} to ${escapeHtml(options.to || 'Today')}</p>
-    <table><thead><tr>
-      <th>Date/Time</th><th>Warehouse</th><th>Document Type</th><th>Document No.</th>
-      <th>Reference</th><th>Item</th>${batchHeader}<th>Type</th>
-      <th>Beginning Balance</th><th>IN</th><th>OUT</th><th>Running Total</th>
-    </tr></thead><tbody>${body}</tbody></table>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(dates.from || 'Beginning')} to ${escapeHtml(dates.to || 'Today')}</p>
+    <table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>
     <script>window.onload = () => { window.print(); }<\/script>
     </body></html>`)
   printWindow.document.close()

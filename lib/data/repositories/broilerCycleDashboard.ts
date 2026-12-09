@@ -53,7 +53,7 @@ export async function getBroilerCycleDashboard(
   const cycleOptions: DashboardCycleOption[] = [
     ...[...farmCycles].sort((a, b) => b.cycleNumber - a.cycleNumber || b.id - a.id).map(cycle => ({
       key: `farm:${cycle.id}`, kind: 'farm' as const, id: cycle.id,
-      label: `Cycle ${cycle.cycleMask || "-"}`, status: cycle.status,
+      label: `Cycle ${cycle.cycleMask?.trim() || cycle.cycleKey || cycle.cycleNumber}`, status: cycle.status,
     })),
   ]
   const selectCycle = () => (options.cycleKey

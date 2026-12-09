@@ -2882,13 +2882,13 @@ export default function NewGoodsIssue({
     ...(isBroilerCycleIssue
       ? [{
           key: 'cycle',
-          label: 'Cycle',
+          label: 'Cycle #',
           content: (
             issue.status === 'Draft' ? (
               <BroilerCycleSelect
                 farmId={issue.farmId}
                 value={issue.farmCycleId == null ? '' : String(issue.farmCycleId)}
-                label="Cycle #"
+                label=""
                 showRequiredIndicator={false}
                 onValueChange={(cycleId, cycle) => setIssue(current => current ? {
                   ...current,

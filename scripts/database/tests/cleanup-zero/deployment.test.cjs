@@ -48,7 +48,7 @@ const cleanupPostingSource = fs.readFileSync(
   'utf8',
 ).replace(/\r/g, '')
 const cleanupOptimizationSql = fs.readFileSync(
-  path.join(repositoryRoot, 'app/sql/new/optimize_br_cleanup_inventory_post.sql'),
+  path.join(repositoryRoot, 'app/sql/updated/optimize_br_cleanup_inventory_post.sql'),
   'utf8',
 ).replace(/\r/g, '')
 const oldBalanceBlock = cleanupOptimizationSql.match(/\$old\$([\s\S]*?)\$old\$/)?.[1]
@@ -67,5 +67,24 @@ assert.ok(!optimizedCleanupPosting.includes(oldBalanceBlock),
 assert.match(optimizedCleanupPosting,
   /upper\(btrim\(posting\.item_code\)\) = upper\(expected\.item_code\)/,
   'Optimized cleanup posting must restrict inventory rows to the required batch key')
+
+const oldVarianceScan = cleanupOptimizationSql.match(/\$variance_old\$([\s\S]*?)\$variance_old\$/)?.[1]
+const newVarianceScan = cleanupOptimizationSql.match(/\$variance_new\$([\s\S]*?)\$variance_new\$/)?.[1]
+assert.ok(oldVarianceScan && newVarianceScan, 'The variance patch must declare both ledger scan versions')
+
+for (const file of ['br_cleanup_tables.sql', 'repair_br_cleanup_posting.sql', 'alter_cleanup_quantity_variance.sql']) {
+  const source = fs.readFileSync(path.join(repositoryRoot, 'app/brd/cu', file), 'utf8').replace(/\r/g, '')
+  const variance = source.split('create or replace function public.post_br_cleanup_variance_inventory()')[1]
+  assert.equal(variance.split(oldVarianceScan).length, 2, `The variance patch must match one scan in ${file}`)
+
+  const optimized = variance.replace(oldVarianceScan, newVarianceScan)
+  assert.match(optimized, /from expected_batches expected\s+\) variance_key\s+cross join lateral/)
+  assert.match(optimized, /is not distinct from variance_key\.batch_number/)
+  assert.equal(
+    optimized.slice(optimized.indexOf('join on_hand stock')),
+    variance.slice(variance.indexOf('join on_hand stock')),
+    `The variance patch must preserve the stock join and positive-quantity threshold in ${file}`,
+  )
+}
 
 console.log('Cleanup deployment cycle persistence regressions passed.')

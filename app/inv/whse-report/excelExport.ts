@@ -1,4 +1,4 @@
-import type { WarehouseReportRow } from './api'
+import type { WarehouseBatchSummary, WarehouseReportRow } from './api'
 
 const xmlEscape = (value: unknown) => String(value ?? '')
   .replace(/&/g, '&amp;')
@@ -21,6 +21,21 @@ export function exportWarehouseReportExcel(rows: WarehouseReportRow[], includeBa
     row.transferType, row.beginningBalance, row.inQty, row.outQty, row.runningBalance,
   ])
 
+  downloadWarehouseReportExcel('Warehouse Report', headers, values)
+}
+
+export function exportWarehouseBatchSummaryExcel(rows: WarehouseBatchSummary[]) {
+  downloadWarehouseReportExcel(
+    'Batch Summary',
+    ['Warehouse Code', 'Warehouse Name', 'Item Code', 'Item Name', 'Batch', 'Beginning Balance', 'IN Qty', 'OUT Qty', 'Ending Balance'],
+    rows.map(row => [
+      row.warehouseCode, row.warehouseName, row.itemCode, row.itemName, row.batchNumber,
+      row.beginningBalance, row.inQty, row.outQty, row.endingBalance,
+    ]),
+  )
+}
+
+function downloadWarehouseReportExcel(sheetName: string, headers: string[], values: Array<Array<string | number>>) {
   const worksheetRows = [headers, ...values]
     .map((row, rowIndex) => `<Row>${row.map(value => {
       const numeric = typeof value === 'number'
@@ -33,14 +48,14 @@ export function exportWarehouseReportExcel(rows: WarehouseReportRow[], includeBa
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
  <Styles><Style ss:ID="Header"><Font ss:Bold="1"/><Interior ss:Color="#E7E5E4" ss:Pattern="Solid"/></Style></Styles>
- <Worksheet ss:Name="Warehouse Report"><Table>${worksheetRows}</Table></Worksheet>
+ <Worksheet ss:Name="${xmlEscape(sheetName)}"><Table>${worksheetRows}</Table></Worksheet>
 </Workbook>`
 
   const blob = new Blob([workbook], { type: 'application/vnd.ms-excel' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `warehouse-report-${new Date().toISOString().slice(0, 10)}.xls`
+  link.download = `warehouse-report${sheetName === 'Batch Summary' ? '-batch-summary' : ''}-${new Date().toISOString().slice(0, 10)}.xls`
   link.click()
   URL.revokeObjectURL(url)
 }

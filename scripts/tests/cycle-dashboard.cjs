@@ -266,7 +266,8 @@ async function main() {
   assert.equal(largeReport.buildings[0].deliveries[0].id, 9000, 'Current deliveries remain visible beyond the first 1000 farm documents')
 
   let allowed = true, queried = 0, farmCycleRows = [
-    { id: 1, cycleNumber: 7, status: 'Saved' }, { id: 2, cycleNumber: 8, status: 'Closed' },
+    { id: 1, cycleNumber: 7, cycleKey: '7', cycleMask: null, status: 'Saved' },
+    { id: 2, cycleNumber: 8, cycleKey: '150-01', cycleMask: ' ', status: 'Closed' },
     { id: 3, cycleNumber: 6, status: 'Cancelled' }, { id: 4, cycleNumber: 5, status: 'Saved' },
   ]
   const closedReport = { ...report, id: 2, cycleNumber: 8, status: 'Closed', buildings: [{ ...report.buildings[0], status: 'Closed', cycleLabel: '8' }] }
@@ -288,6 +289,8 @@ async function main() {
   assert.equal(dashboard.buildings.length, 3)
   assert.equal(dashboard.buildings[0].cycles.length, 0)
   assert.equal(dashboard.selectedCycle.key, 'farm:1', 'Default to the latest active farm cycle')
+  assert.equal(dashboard.selectedCycle.label, 'Cycle 7', 'Show the saved count before the first placement sets a mask')
+  assert.equal(dashboard.cycleOptions.find(cycle => cycle.key === 'farm:2').label, 'Cycle 150-01', 'Preserve legacy cycle counts with a blank mask')
   assert.equal(dashboard.buildings[1].cycles[0].status, 'Saved')
   assert.equal(dashboard.buildings[2].cycles.length, 0, 'Do not mix standalone cycles into a selected farm cycle')
   assert.deepEqual(requests, [1], 'Load only the selected report')
@@ -344,7 +347,7 @@ async function main() {
   assert.equal(failedDetailCatalogs.at(-1).selectedCycle.label, 'Cycle 09260001', 'A failed transaction query must not remove the closed cycle from the selector')
 
   const brokenLoader = loader({ ...closedMocks, '@/lib/Supabase/supabaseClient': { db: database(tables) } })
-  await assert.rejects(() => brokenLoader('lib/data/repositories/broilerFarmCycles.ts').getCycleMasterListRows(1), /active buildings without a Cycle Master link/)
+  await assert.rejects(() => brokenLoader('lib/data/repositories/broilerFarmCycles.ts').getCycleMasterListRows(1), /This farm does not have a Cycle yet\./)
   const repairedTables = structuredClone(tables)
   repairedTables.flock_card = [
     { ...tables.flock_card[0] },

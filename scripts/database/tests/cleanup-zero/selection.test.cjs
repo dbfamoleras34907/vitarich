@@ -34,6 +34,7 @@ const mocks = {
     getLatestBroilerGrowingHeaders: async () => [],
     getBroilerGrowingHeader: () => null,
   },
+  '@/lib/data/queries/broilerDocPlacementDates': { getFirstDocPlacementDates: async () => ({}) },
   '@/app/brd/fc/api': { getFarmOriginBatchesForFlockCard: async (_farmId, buildingCode) =>
     ['B2', 'B3'].includes(buildingCode) ? [{
       id: buildingCode, itemCode: 'DOC', itemName: 'DOC',

@@ -1,4 +1,5 @@
 export {
+  getWarehouseMovementReport,
   getWarehouseReport,
   getWarehouseReportFarms,
   getWarehouseReportWarehouses,
@@ -6,7 +7,9 @@ export {
 
 export type {
   WarehouseReportFarm,
+  WarehouseBatchSummary,
   WarehouseReportFilters,
+  WarehouseMovementReport,
   WarehouseReportRow,
   WarehouseReportWarehouse,
 } from '@/lib/data/repositories/warehouseReport'
