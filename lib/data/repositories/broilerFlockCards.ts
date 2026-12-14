@@ -4,6 +4,8 @@ import { activeApprovedFarmsQuery } from "@/lib/data/repositories/farms";
 import { getBroilerGrowingHeader, getLatestBroilerGrowingHeaders } from "@/lib/data/repositories/broilerGrowing";
 import { getBroilerCycleInventoryBatches } from "@/lib/data/repositories/brCleanup";
 import { calculateFlockAgeFromStartDate } from "@/app/brd/fc/age";
+import { getFirstDocPlacementDates } from "@/lib/data/queries/broilerDocPlacementDates";
+import { formatManilaDateInput } from "@/lib/formatDate";
 
 export type FarmBuildingListRow = {
   key: string;
@@ -452,6 +454,7 @@ export async function getFarmBuildingsForFlockCard(
     includePlacementInventory?: boolean;
     farmCycleId?: number | null;
     includeAllOpenCycles?: boolean;
+    usePostedPlacementDateForFutureStart?: boolean;
   } = {},
 ): Promise<FarmBuildingListRow[]> {
   if (!Number.isFinite(farmId)) return [];
@@ -538,6 +541,22 @@ export async function getFarmBuildingsForFlockCard(
   );
 
   const cards = (flockCardResult.data ?? []) as FlockCardListRow[];
+  let postedPlacementDates: Record<number, string> = {};
+  if (options.usePostedPlacementDateForFutureStart) {
+    const throughDate = formatManilaDateInput();
+    const buildingWarehouseByCardId = new Map(
+      cards
+        .filter(card => (card.start_date ?? "") > throughDate && Number(card.building_whse_id) > 0)
+        .map(card => [Number(card.id), Number(card.building_whse_id)]),
+    );
+    try {
+      postedPlacementDates = await getFirstDocPlacementDates(Array.from(buildingWarehouseByCardId.keys()), {
+        farmId, buildingWarehouseByCardId, throughDate,
+      });
+    } catch (error) {
+      console.error("Unable to verify posted placement dates for Growing", error);
+    }
+  }
   const cardIds = cards
     .map(card => Number(card.id))
     .filter(id => Number.isFinite(id) && id > 0);
@@ -621,7 +640,7 @@ export async function getFarmBuildingsForFlockCard(
   const cardToListInfo = (card: FlockCardListRow): FlockCardListInfo => {
     const cardId = Number(card.id);
     const buildingFlockKey = getBuildingFlockKey(card);
-    const startDate = String(card.start_date ?? "").trim();
+    const startDate = postedPlacementDates[cardId] ?? String(card.start_date ?? "").trim();
     const cycleInventoryAnimalQty = cycleInventoryByCardId.get(cardId);
 
     return {

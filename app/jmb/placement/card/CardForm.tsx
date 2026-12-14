@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useDraftCancellation } from "@/hooks/useCancelDraft";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import {
   Dialog,
@@ -511,6 +512,12 @@ export default function CardForm() {
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
+  const draftAction = useDraftCancellation(deletePopulationDraft, (cancelled) => {
+    if (!placement || !cancelled) return;
+    setRows(buildDailyRows(placement, Object.values(persistedRowsByDate)));
+    setHasDraft(false);
+    setExplicitZeroCells(new Set());
+  }, saving || savingDraft);
   const [importing, setImporting] = useState(false);
   const [periodIndex, setPeriodIndex] = useState(0);
   const [headerOpen, setHeaderOpen] = useState(true);
@@ -1022,7 +1029,7 @@ export default function CardForm() {
   }
 
   async function saveDraft() {
-    if (!placement || !rows.length || saving || savingDraft) return;
+    if (!placement || !rows.length || saving || savingDraft || draftAction.busy) return;
     setSavingDraft(true);
     try {
       const draftRows = rows
@@ -1049,7 +1056,7 @@ export default function CardForm() {
   }
 
   async function save() {
-    if (!placement || !rows.length || saving || savingDraft) return;
+    if (!placement || !rows.length || saving || savingDraft || draftAction.busy) return;
     const inventoryError = negativeInventoryMessage(rows);
     if (inventoryError) {
       toast.error(inventoryError);
@@ -1907,9 +1914,8 @@ export default function CardForm() {
                     importing={importing}
                     onImport={importExcel}
                   />
-                  {hasDraft ? (
-                    <span className="text-sm text-amber-700">Draft</span>
-                  ) : null}
+                  {hasDraft && <Button type="button" variant="outline" disabled={draftAction.denied || draftAction.busy}
+                    onClick={() => void draftAction.cancel(placement.id, "Population Record draft")}>Cancel draft</Button>}
                   <Button
                     type="button"
                     variant="outline"
@@ -2055,9 +2061,9 @@ export default function CardForm() {
               >
                 <ArrowLeftRight className="size-4" /> Transfer History
               </Button>
-              {hasDraft ? (
-                <span className="hidden text-sm text-amber-700 md:inline">Draft</span>
-              ) : null}
+              {hasDraft && <Button type="button" variant="outline" size="sm" className="hidden md:inline-flex"
+                disabled={draftAction.denied || draftAction.busy}
+                onClick={() => void draftAction.cancel(placement.id, "Population Record draft")}>Cancel draft</Button>}
               <Button
                 type="button"
                 variant="outline"
@@ -2110,6 +2116,9 @@ export default function CardForm() {
             ) : null}
             {savingStatus}
           </div>
+          {hasDraft && <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0"
+            disabled={draftAction.denied || draftAction.busy}
+            onClick={() => void draftAction.cancel(placement.id, "Population Record draft")}>Cancel draft</Button>}
           <Button
             type="button"
             variant="outline"

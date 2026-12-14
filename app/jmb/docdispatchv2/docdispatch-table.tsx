@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import Breadcrumb from "@/lib/Breadcrumb";
 
 import { Button } from "@/components/ui/button";
+import { DraftCancelMenuItem } from "@/components/DraftCancelMenuItem";
+import { useDraftCancellation } from "@/hooks/useCancelDraft";
 
 import {
   ClipboardCopy,
@@ -21,6 +23,7 @@ import {
 
 import {
   listDispatchDocs,
+  softDeleteDispatchDoc,
   type DispatchDocListRow,
 } from "./newv2/api";
 
@@ -153,6 +156,7 @@ export default function DocdispatchTable() {
       setLoading(false);
     }
   }, [parameters.dateFrom, parameters.dateTo]);
+  const draftAction = useDraftCancellation(softDeleteDispatchDoc, load, canEdit);
 
   useEffect(() => {
     refreshSessionx(router);
@@ -431,6 +435,8 @@ export default function DocdispatchTable() {
                           </DropdownMenuItem>
                         ),
                       )}
+                      <DraftCancelMenuItem id={Number(row.id) || null} documentNo={String(row.dr_no)}
+                        status={String(row.status)} action={draftAction} />
                     </DropdownMenuContent>
                   </DropdownMenu>
                 );

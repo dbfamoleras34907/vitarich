@@ -318,6 +318,7 @@ export default function Layout() {
         const rows = await getFarmBuildingsForFlockCard(farmId, {
           farmCycleId: Number(selectedCycleId),
           includePlacementInventory: false,
+          usePostedPlacementDateForFutureStart: true,
         });
         if (!cancelled) setBuildings(rows);
       } catch (error) {

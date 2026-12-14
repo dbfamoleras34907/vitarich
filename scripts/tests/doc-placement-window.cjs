@@ -16,11 +16,18 @@ function loadApi(rows) {
       return query
     },
     in(field, values) {
-      filters.push([field, values])
+      filters.push([field, actual => values.some(value => String(value) === String(actual))])
       return query
     },
     eq(field, value) {
-      filters.push([field, [value]])
+      return query.in(field, [value])
+    },
+    gt(field, value) {
+      filters.push([field, actual => actual > value])
+      return query
+    },
+    lte(field, value) {
+      filters.push([field, actual => actual <= value])
       return query
     },
     not() {
@@ -33,12 +40,8 @@ function loadApi(rows) {
     },
     then(resolve, reject) {
       const filtered = rows
-        .filter(row => filters.every(([field, values]) => {
-          const actual = field === 'goods_receipt.status'
-            ? row.goods_receipt.status
-            : row[field]
-          return values.some(value => String(value) === String(actual))
-        }))
+        .filter(row => filters.every(([field, matches]) =>
+          matches(field.split('.').reduce((value, key) => value?.[key], row))))
         .sort((left, right) => left.receive_date.localeCompare(right.receive_date))
       return Promise.resolve({ data: filtered, error: null }).then(resolve, reject)
     },
@@ -91,6 +94,26 @@ async function run() {
   assert.deepEqual(await getFirstDocPlacementDates([10, 20, 30]), { 10: '2026-08-03' })
   assert.deepEqual(await getFirstDocPlacementDates([20]), {})
   assert.deepEqual(await getFirstDocPlacementDates([]), {})
+
+  const placement = {
+    flock_card_id: 10, building_warehouse_id: 50, actual_received: 1, void: '1',
+    goods_receipt: { status: 'Posted', farm_id: 7 },
+  }
+  const postedApi = loadApi([
+    { ...placement, receive_date: '2026-11-18', goods_receipt: { status: 'Draft', farm_id: 7 } },
+    { ...placement, receive_date: '2026-11-19', goods_receipt: { status: 'Posted', farm_id: 8 } },
+    { ...placement, receive_date: '2026-11-20', building_warehouse_id: 51 },
+    { ...placement, receive_date: '2026-11-21', actual_received: 0 },
+    { ...placement, receive_date: '2026-11-22', void: '0' },
+    { ...placement, receive_date: '2026-11-24' },
+    { ...placement, receive_date: '2026-11-26' },
+    { ...placement, flock_card_id: 20, receive_date: '2026-12-24' },
+  ])
+  assert.deepEqual(await postedApi.getFirstDocPlacementDates([10, 20], {
+    farmId: 7,
+    buildingWarehouseByCardId: new Map([[10, 50], [20, 50]]),
+    throughDate: '2026-12-14',
+  }), { 10: '2026-11-24' })
 
   const { isOutsideDocPlacementWindow } = loadPlacementWindow()
   assert.equal(isOutsideDocPlacementWindow(6), false)

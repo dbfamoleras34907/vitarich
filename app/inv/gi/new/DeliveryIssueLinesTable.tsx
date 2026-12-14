@@ -50,6 +50,7 @@ type DeliveryIssueLinesTableProps = {
   issue: GoodsIssue
   warehouseLabel: string
   farmWarehouses: WarehouseData[]
+  buildingNameReferences?: WarehouseData[]
   loadingBuildings?: boolean
   loadingBatchOptions: Record<string, boolean>
   batchOptions: Record<string, GoodsIssueOnHandBatch[]>
@@ -107,6 +108,7 @@ export default function DeliveryIssueLinesTable({
   issue,
   warehouseLabel,
   farmWarehouses,
+  buildingNameReferences,
   loadingBuildings = false,
   loadingBatchOptions,
   batchOptions,
@@ -497,6 +499,11 @@ export default function DeliveryIssueLinesTable({
               const warehouseCode = warehouse.whse_code ?? ''
               return allowDuplicateBuildings || warehouseCode === line.fromWarehouseCode || !selectedBuildingCodes.has(warehouseCode)
             })
+            const buildingLabel = buildingNameReferences && line.fromWarehouseCode
+              ? buildingNameReferences.find(warehouse => warehouse.whse_code === line.fromWarehouseCode)?.whse_name?.trim()
+                || line.fromWarehouseName.trim()
+                || line.fromWarehouseCode
+              : undefined
             const needsBatch = itemNeedsBatch(line) || lineHasPlacementBatchOptions(line)
             const batchKey = batchOptionKey(line)
             const batches = getBatchOptionsForLine(line)
@@ -578,6 +585,7 @@ export default function DeliveryIssueLinesTable({
                       codeLabel="whse_code"
                       nameLabel="whse_name"
                       value={line.fromWarehouseCode}
+                      selectedLabel={buildingLabel}
                       placeholder={loadingBuildings ? `Loading ${warehouseLabel.toLowerCase()}s...` : issue.farmId ? `Select ${warehouseLabel.toLowerCase()}...` : 'Select farm first'}
                       width={300}
                       onChange={(value) => {

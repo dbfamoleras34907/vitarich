@@ -54,6 +54,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { Items, WarehouseData } from '@/lib/types'
 import { resolveCycleDisplayNumber } from '@/lib/broiler/cycleMask'
 import { getFirstDocPlacementDates } from '@/lib/data/queries/broilerDocPlacementDates'
+import { formatManilaDateInput } from '@/lib/formatDate'
 import type { CombinedTransactionFormProps } from '@/lib/types/combinedTransaction'
 import { getInventoryStatusBadgeClass } from '@/app/inv/statusStyles'
 import {
@@ -337,6 +338,19 @@ const calendarDayNumber = (value: string) => {
   return Math.floor(date.getTime() / 86_400_000)
 }
 
+const getDocCycleDateError = (productionDate: string, receiveDate: string) => {
+  if (!productionDate) return 'DOC Production Date is required. Enter it in DOC Details.'
+  if (!receiveDate) return 'Date Received is required. Enter it in DOC Details.'
+
+  const productionDay = calendarDayNumber(productionDate)
+  const receivedDay = calendarDayNumber(receiveDate)
+  if (productionDay == null) return 'Enter a valid DOC Production Date in DOC Details.'
+  if (receivedDay == null) return 'Enter a valid Date Received in DOC Details.'
+  if (productionDay > receivedDay) return 'DOC Production Date must be on or before Date Received.'
+  if (productionDate > formatManilaDateInput()) return 'DOC Production Date cannot be in the future.'
+  return null
+}
+
 const calculateCycleRange = (startDate: string, asOfDate: string) => {
   const start = calendarDayNumber(startDate)
   const end = calendarDayNumber(asOfDate)
@@ -366,9 +380,8 @@ const addDaysToDate = (value: string, days: number) => {
 }
 
 const emptyCycleForm = (): CycleInformationForm => ({
-  startDate: '',
   breed: '',
-  cycleNumber: '1',
+  cycleNumber: '',
   farmCycleId: '',
 })
 
@@ -521,7 +534,6 @@ const newDocDetailRow = (receiveDate = ''): DocDetailRow =>
   normalizeDocDetailRow({
     receive_date: receiveDate,
     receive_time: currentTime(),
-    mnf_date: today(),
   }, receiveDate)
 
 const getItemFmsType = (item: Items) =>
@@ -1459,7 +1471,7 @@ export default function NewGoodsReceive({
 
   const canEditDraft = receipt.status === 'Draft'
   const canPostDocument = receipt.status === 'Draft'
-  const canEditDocDetails = receipt.status !== 'Posted'
+  const canEditDocDetails = receipt.status !== 'Posted' && receipt.status !== 'Cancelled'
 
   const handleDocDetailsImport = async (file: File) => {
     setDocDetailsImportIssues([])
@@ -2007,10 +2019,21 @@ export default function NewGoodsReceive({
     setHatcheryTextModalOpen(false)
   }
 
+  const cycleTargetRow = cycleTarget?.kind === 'row'
+    ? docDetailRows.find(row => row.id === cycleTarget.rowId)
+    : cycleTarget?.kind === 'modal' ? modalDocDetailRow : null
+  const cycleStartDate = cycleTargetRow?.mnf_date ?? ''
+  const cycleReceiveDate = cycleTargetRow ? cycleTargetRow.receive_date || receipt.receiveDate : ''
+  const cycleDateError = getDocCycleDateError(cycleStartDate, cycleReceiveDate)
+
   const createCycle = async () => {
-    if (!receipt?.farmId || !cycleBuilding || !cycleTarget) return
-    if (!cycleForm.startDate || !cycleForm.breed.trim()) {
-      toast.error('Complete the Cycle / Age Start and Breed.')
+    if (!receipt.farmId || !cycleBuilding || !cycleTarget || savingCycle) return
+    if (cycleDateError) {
+      toast.error(cycleDateError)
+      return
+    }
+    if (!cycleForm.breed.trim()) {
+      toast.error('Select the Breed before creating the cycle.')
       return
     }
     if (!cycleForm.cycleNumber.trim()) {
@@ -2018,10 +2041,7 @@ export default function NewGoodsReceive({
       return
     }
 
-    const cycleAge = Math.min(calculateCycleRange(cycleForm.startDate, today()), 45)
-    const targetRow = cycleTarget.kind === 'row'
-      ? docDetailRows.find(row => row.id === cycleTarget.rowId)
-      : modalDocDetailRow
+    const cycleAge = Math.min(calculateCycleRange(cycleStartDate, today()), 45)
 
     setSavingCycle(true)
     try {
@@ -2029,7 +2049,7 @@ export default function NewGoodsReceive({
           ? { id: Number(cycleForm.farmCycleId), cycleNumber: cycleForm.cycleNumber }
           : await ensureActiveDocFarmCycle(receipt.farmId)
       const createdCycleNumber = cycleIsExcluded ? cycleForm.cycleNumber : farmCycle.cycleNumber
-      const createdCycleMask = resolveCycleDisplayNumber(createdCycleNumber, cycleForm.startDate, cycleDoNotFormat)
+      const createdCycleMask = resolveCycleDisplayNumber(createdCycleNumber, cycleStartDate, cycleDoNotFormat)
       const saved = await saveFlockCardPlacement({
         farmId: receipt.farmId,
         farmCode: receipt.farmCode,
@@ -2040,14 +2060,14 @@ export default function NewGoodsReceive({
         buildingCode: cycleBuilding.code,
         buildingName: cycleBuilding.name,
         age: cycleAge,
-        startDate: cycleForm.startDate,
+        startDate: cycleStartDate,
         breed: cycleForm.breed,
         cycleNumber: createdCycleNumber,
         farmCycleId: farmCycle?.id ?? null,
-        animalQty: calculateActualReceived(targetRow ?? {}),
+        animalQty: calculateActualReceived(cycleTargetRow ?? {}),
         extra: {
           cycleAsOfDate: today(),
-          expectedCycleEndDate: addDaysToDate(cycleForm.startDate, 45),
+          expectedCycleEndDate: addDaysToDate(cycleStartDate, 45),
           createdFrom: 'DOC_RECEIVING',
           goodsReceiptNo: receipt.grNo,
         },
@@ -2079,7 +2099,7 @@ export default function NewGoodsReceive({
       }
       setFarmBuildings(current => current.map(building =>
         building.id === cycleBuilding.id
-          ? { ...building, flockCard: { id: saved.id, farmCycleId: farmCycle?.id ?? null, cardNo: saved.cardNo, cycleMask: createdCycleMask, age: cycleAge, startDate: cycleForm.startDate, flockCode: '', breed: cycleForm.breed, animalQty: calculateActualReceived(targetRow ?? {}), status: 'Saved' } }
+          ? { ...building, flockCard: { id: saved.id, farmCycleId: farmCycle?.id ?? null, cardNo: saved.cardNo, cycleMask: createdCycleMask, age: cycleAge, startDate: cycleStartDate, flockCode: '', breed: cycleForm.breed, animalQty: calculateActualReceived(cycleTargetRow ?? {}), status: 'Saved' } }
           : building
       ))
       setCycleModalOpen(false)
@@ -3507,7 +3527,9 @@ export default function NewGoodsReceive({
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-stone-500">
-                  {receipt.status === 'Reversed' ? 'This document has been reversed.' : 'This document is already posted and cannot be edited.'}
+                  {receipt.status === 'Cancelled' && 'This document has been cancelled.'}
+                  {receipt.status === 'Reversed' && 'This document has been reversed.'}
+                  {receipt.status === 'Posted' && 'This document is already posted and cannot be edited.'}
                 </p>
                 {isPostMode && receipt.status === 'Posted' && (
                   <Button
@@ -3530,7 +3552,9 @@ export default function NewGoodsReceive({
         open={cycleModalOpen}
         building={cycleBuilding}
         form={cycleForm}
-        age={Math.min(calculateCycleRange(cycleForm.startDate, today()), 45)}
+        startDate={cycleStartDate}
+        dateError={cycleDateError}
+        age={Math.min(calculateCycleRange(cycleStartDate, today()), 45)}
         saving={savingCycle}
         cycleNumberEditable={cycleIsExcluded}
         doNotFormatCycleNumber={cycleDoNotFormat}

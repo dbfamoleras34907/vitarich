@@ -287,6 +287,9 @@ export async function saveInventoryTransfer(transfer: InventoryTransfer) {
     : { data: null, error: null }
 
   if (previousStatus.error) throw previousStatus.error
+  if (previousStatus.data?.status === 'Cancelled') {
+    throw new Error('This draft has been cancelled. Refresh the document to continue.')
+  }
 
   const wasPosted = previousStatus.data?.status === 'Posted'
   const shouldPostAfterLines = transfer.status === 'Posted' && !wasPosted

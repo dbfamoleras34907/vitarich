@@ -101,19 +101,37 @@ begin
       raise exception 'Cannot uniquely identify the original harvest cycle for building %, batch %.',v_posting.warehouse_code,v_posting.batch_number;
     end if;
     select * into v_card from public.flock_card where id=v_card_ids[1];
+    -- A building can have Posted cleanup history from multiple cycles.
+    -- Require a closeout link or an active line with a batch tied to this card.
     if exists (
       select 1 from public.br_cleanup h
-      left join public.br_cleanup_lines l on l.br_cleanup_id=h.id and l.void='1'
       where h.farm_id=v_header.farm_id and h.status='Posted'
         and (
           (v_card.extra->>'closed_by_doc_type'='BR_CLEANUP' and v_card.extra->>'closed_by_docentry'=h.id::text)
-          or ((coalesce(l.from_warehouse_id,h.from_warehouse_id)=v_card.building_whse_id
-            or upper(btrim(coalesce(l.from_warehouse_code,h.from_warehouse_code)))=upper(btrim(v_card.building_code)))
-            and (nullif(btrim(l.batch_number),'') is null
-              or upper(btrim(l.batch_number))=upper(format('DOC:F%s:B%s:%s',v_card.farm_id,v_card.building_whse_id,btrim(v_card.cycle_no)))
-              or (btrim(l.batch_number) !~* '^DOC:F[0-9]+:B[0-9]+:.+$'
-                and exists(select 1 from public.flock_card_origin o where o.fc_id=v_card.id and o.void='1'
-                and upper(btrim(o.batch_no))=upper(btrim(l.batch_number)) and upper(btrim(o.item_code))=upper(btrim(l.item_code))))))
+          or exists (
+            select 1 from public.br_cleanup_lines l
+            where l.br_cleanup_id=h.id and l.void='1'
+              and case
+                when v_card.building_whse_id is not null
+                  and coalesce(l.from_warehouse_id,h.from_warehouse_id) is not null
+                then coalesce(l.from_warehouse_id,h.from_warehouse_id)=v_card.building_whse_id
+                else upper(coalesce(nullif(btrim(l.from_warehouse_code),''),btrim(h.from_warehouse_code)))
+                  = upper(nullif(btrim(v_card.building_code),''))
+              end
+              and nullif(btrim(l.batch_number),'') is not null
+              and (
+                upper(btrim(l.batch_number))=upper(format('DOC:F%s:B%s:%s',v_card.farm_id,v_card.building_whse_id,btrim(v_card.cycle_no)))
+                or (
+                  btrim(l.batch_number) !~* '^DOC:F[0-9]+:B[0-9]+:.+$'
+                  and (h.farm_cycle_id is null or v_card.farm_cycle_id is null or h.farm_cycle_id=v_card.farm_cycle_id)
+                  and exists (
+                    select 1 from public.flock_card_origin o where o.fc_id=v_card.id and o.void='1'
+                      and upper(btrim(o.batch_no))=upper(btrim(l.batch_number))
+                      and upper(btrim(o.item_code))=upper(btrim(l.item_code))
+                  )
+                )
+              )
+          )
         )
     ) then raise exception 'Posted Clean Up exists for building %. Reverse that cleanup first.',v_card.building_code; end if;
     if v_card.status <> 'Saved' or exists (

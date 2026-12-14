@@ -1,10 +1,15 @@
 'use client'
 
+import { DraftCancelMenuItem } from '@/components/DraftCancelMenuItem'
+import { useCancelDraft, useDraftCancellation } from '@/hooks/useCancelDraft'
+import { voidFeedStockIn } from '@/lib/data/mutations/cancelDraftDocument'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { addDays, format } from 'date-fns'
 import {
+  Ban,
   Copy,
   Eye,
   MoreHorizontal,
@@ -94,7 +99,7 @@ export default function GoodsReceiveHistory() {
           receiveDate: receipt.receiveDate,
           createdDate: receipt.createdAt ? format(new Date(receipt.createdAt), 'yyyy-MM-dd') : '-',
           returnedQty,
-          balanceQty: receivedQty - returnedQty,
+          balanceQty: receipt.status === 'Reversed' || receipt.status === 'Cancelled' ? 0 : receivedQty - returnedQty,
           status: receipt.status,
           receipt,
         }
@@ -102,6 +107,8 @@ export default function GoodsReceiveHistory() {
     [receipts],
   )
 
+  const draftAction = useCancelDraft('goods_receipt', refresh)
+  const voidAction = useDraftCancellation(voidFeedStockIn, refresh, draftAction.denied, 'void')
   const columns = useMemo<Column<GoodsReceiptTableRow>[]>(
     () => [
       {
@@ -171,12 +178,25 @@ export default function GoodsReceiveHistory() {
                 <Copy className="size-4" />
                 Duplicate
               </DropdownMenuItem>
+              {!draftAction.denied && (
+                <DraftCancelMenuItem id={row.id} documentNo={row.grNo} status={row.status} action={draftAction} />
+              )}
+              {!voidAction.denied && row.status === 'Posted' && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={voidAction.busy}
+                  onSelect={() => void voidAction.cancel(row.id, row.grNo)}
+                >
+                  <Ban className="size-4" />
+                  Void
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [router],
+    [draftAction, router, voidAction],
   )
 
   const openNewGoodsReceipt = () => {

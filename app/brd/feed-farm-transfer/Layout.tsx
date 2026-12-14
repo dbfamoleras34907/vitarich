@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import Breadcrumb from '@/lib/Breadcrumb'
 import { usePermission } from '@/hooks/usePermission'
+import { useCancelDraft } from '@/hooks/useCancelDraft'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,6 +87,7 @@ export default function FeedFarmTransferPage() {
       setLoading(false)
     }
   }, [cannotApprove])
+  const draftAction = useCancelDraft('feed_farm_transfer', refresh)
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -262,7 +264,19 @@ export default function FeedFarmTransferPage() {
             </section>
           )}
 
-          <TransferTable transfers={transfers} loading={loading} action={transfer => transfer.status === 'Draft' && !cannotEdit ? <Button type="button" variant="outline" size="sm" onClick={() => editDraft(transfer)}><Pencil className="size-4" /> Edit</Button> : null} />
+          <TransferTable transfers={transfers} loading={loading} action={transfer => transfer.status === 'Draft' && !cannotEdit ? (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => editDraft(transfer)}>
+                <Pencil className="size-4" />Edit
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={draftAction.busy || saving}
+                onClick={async () => {
+                  if (await draftAction.cancel(transfer.id, transfer.transferNo) && draft.id === transfer.id) resetForm()
+                }}>
+                Cancel
+              </Button>
+            </div>
+          ) : null} />
         </TabsContent>
 
         {!cannotApprove && <TabsContent value="approval" className="mt-3"><TransferTable transfers={pending} loading={loading} action={transfer => <Button type="button" size="sm" disabled={approvingId !== null} onClick={() => void approve(transfer)}><Check className="size-4" />{approvingId === transfer.id ? 'Approving…' : 'Approve'}</Button>} /></TabsContent>}

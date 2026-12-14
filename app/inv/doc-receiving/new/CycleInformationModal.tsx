@@ -22,7 +22,6 @@ const expectedCycleEndDate = (startDate: string) => {
 }
 
 export type CycleInformationForm = {
-  startDate: string
   breed: string
   cycleNumber: string
   farmCycleId: string
@@ -33,6 +32,8 @@ type CycleInformationModalProps = {
   open: boolean
   building: FarmBuildingListRow | null
   form: CycleInformationForm
+  startDate: string
+  dateError: string | null
   age: number
   saving: boolean
   cycleNumberEditable: boolean
@@ -47,6 +48,8 @@ export default function CycleInformationModal({
   open,
   building,
   form,
+  startDate,
+  dateError,
   age,
   saving,
   cycleNumberEditable,
@@ -57,10 +60,10 @@ export default function CycleInformationModal({
   onCreate,
 }: CycleInformationModalProps) {
   const cycleFormatDate = cycleNumberEditable
-    ? form.startDate
-    : form.farmCycleStartDate && form.farmCycleStartDate < form.startDate
+    ? startDate
+    : form.farmCycleStartDate && form.farmCycleStartDate < startDate
       ? form.farmCycleStartDate
-      : form.startDate
+      : startDate
   const cycleNumber = resolveCycleDisplayNumber(
     form.cycleNumber,
     cycleFormatDate,
@@ -117,22 +120,26 @@ export default function CycleInformationModal({
                   readOnly
                   className="bg-stone-50"
                 />
-                {cycleNumberEditable && !doNotFormatCycleNumber ? <p className="text-xs text-muted-foreground">Formatted using the selected Cycle Start date.</p> : null}
+                {cycleNumberEditable && !doNotFormatCycleNumber ? <p className="text-xs text-muted-foreground">Formatted using the Cycle Start date.</p> : null}
                 {!cycleNumber && <p role="alert" className="text-xs text-destructive">Cycle # is required.</p>}
               </div>
               <div className="space-y-2">
-                <Label required>Cycle Start</Label>
+                <Label htmlFor="doc-cycle-start" required>Cycle Start</Label>
                 <Input
+                  id="doc-cycle-start"
                   type="date"
-                  value={form.startDate}
-                  onChange={event => onFormChange({ startDate: event.target.value })}
+                  value={startDate}
+                  readOnly
+                  className="bg-muted"
+                  aria-describedby={dateError ? 'doc-cycle-date-error' : 'doc-cycle-start-help'}
                 />
+                <p id="doc-cycle-start-help" className="text-xs text-muted-foreground">Uses the DOC Production Date.</p>
               </div>
               <div className="space-y-2">
                 <Label>Expected Clean up date</Label>
                 <Input
                   type="date"
-                  value={expectedCycleEndDate(form.startDate)}
+                  value={expectedCycleEndDate(startDate)}
                   readOnly
                   className="bg-stone-50"
                 />
@@ -157,11 +164,16 @@ export default function CycleInformationModal({
           </TabsContent>
         </Tabs>
 
+        {dateError && (
+          <p id="doc-cycle-date-error" role="alert" className="mt-4 text-sm font-medium text-destructive">
+            {dateError}
+          </p>
+        )}
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="button" disabled={saving || !cycleNumber || !form.startDate || !form.breed.trim()} onClick={onCreate}>
+          <Button type="button" disabled={saving || Boolean(dateError) || !cycleNumber || !startDate || !form.breed.trim()} onClick={onCreate}>
             {saving && <Loader2 className="size-4 animate-spin" />}
             {saving ? 'Creating...' : 'Create Cycle'}
           </Button>

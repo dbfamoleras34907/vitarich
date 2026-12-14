@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 import Breadcrumb from '@/lib/Breadcrumb'
+import { DraftCancelMenuItem } from '@/components/DraftCancelMenuItem'
+import { useCancelDraft } from '@/hooks/useCancelDraft'
 import DynamicTable, { type Column } from '@/components/ui/DataTableV2'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -52,14 +54,39 @@ export default function VnmList() {
     quantity: document.lines.reduce((total, line) => total + Number(line.baseQuantity || 0), 0), status: document.status,
   })), [documents])
 
+  const draftAction = useCancelDraft('vaccination_meds', refresh)
   const columns = useMemo<Column<VnmListRow>[]>(() => [
     { key: 'documentNo', label: 'VM No.', editable: false, render: row => <span className="rounded-md bg-sidebar-accent px-2 py-1 font-semibold">{row.documentNo}</span> },
     { key: 'farm', label: 'Farm', editable: false }, { key: 'cycle', label: 'Cycle', editable: false }, { key: 'createdDate', label: 'Created Date', editable: false },
     { key: 'warehouse', label: 'Medication Storage', editable: false }, { key: 'medication', label: 'Medication', editable: false },
     { key: 'quantity', label: 'Base Qty', align: 'center', editable: false },
     { key: 'status', label: 'Status', align: 'center', editable: false, render: row => <span className={getInventoryStatusBadgeClass(row.status)}>{row.status}</span> },
-    { key: 'actions', label: 'Action', type: 'button', sortable: false, searchable: false, editable: false, render: row => <div onClick={event => event.stopPropagation()}><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" size="icon" variant="outline" aria-label={`Actions for ${row.documentNo}`}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem disabled={cannotView} onSelect={() => router.push(`/vnm/view/${row.id}`)}><Eye className="size-4" />View</DropdownMenuItem>{row.status === 'Draft' && <DropdownMenuItem disabled={cannotEdit} onSelect={() => router.push(`/vnm/edit/${row.id}`)}><Pencil className="size-4" />Edit Draft</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu></div> },
-  ], [cannotEdit, cannotView, router])
+    {
+      key: 'actions', label: 'Action', type: 'button', sortable: false, searchable: false, editable: false,
+      render: row => (
+        <div onClick={event => event.stopPropagation()}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="icon" variant="outline" aria-label={`Actions for ${row.documentNo}`}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={cannotView} onSelect={() => router.push(`/vnm/view/${row.id}`)}>
+                <Eye className="size-4" />View
+              </DropdownMenuItem>
+              {row.status === 'Draft' && (
+                <DropdownMenuItem disabled={cannotEdit} onSelect={() => router.push(`/vnm/edit/${row.id}`)}>
+                  <Pencil className="size-4" />Edit Draft
+                </DropdownMenuItem>
+              )}
+              <DraftCancelMenuItem id={row.id} documentNo={row.documentNo} status={row.status} action={draftAction} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ),
+    },
+  ], [cannotEdit, cannotView, draftAction, router])
 
   return <main className="min-h-[calc(100vh-4rem)] text-stone-950">
     <div className="mt-2 flex items-center justify-between gap-3"><Breadcrumb FirstPreviewsPageName="Animal Health" CurrentPageName="Vaccination and Meds" /><div className="flex gap-2"><Button variant="outline" onClick={() => void refresh()} disabled={loading}><RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />Refresh</Button><Button disabled={cannotInsert} onClick={() => { setCollapsed(true); router.push('/vnm/new') }}><Plus className="size-4" />New VM</Button></div></div>

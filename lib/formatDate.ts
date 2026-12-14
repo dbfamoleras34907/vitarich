@@ -1,3 +1,12 @@
+export function formatManilaDateInput(date = new Date()): string {
+  return date.toLocaleDateString("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+}
+
 export function formatDateTime(
   dateStr?: string | null,
   formatType: "Mmmddyyyy" | "mmddyyyy" = "Mmmddyyyy",

@@ -22,6 +22,7 @@ type Props<T> = {
   codeLabel: keyof T
   nameLabel?: keyof T
   value?: string
+  selectedLabel?: string
   showNameOnly?: boolean
   placeholder?: string
   width?: number
@@ -38,6 +39,7 @@ export default function SearchableDropdown<
   codeLabel,
   nameLabel,
   value,
+  selectedLabel,
   placeholder = '',
   showNameOnly = false,
   width = 400,
@@ -59,6 +61,8 @@ export default function SearchableDropdown<
   }, [list, row])
 
   const displayText = (() => {
+    if (value && selectedLabel) return selectedLabel
+
     const found = resolvedList.find(
       i => String(i[codeLabel]) === value
     )

@@ -132,7 +132,22 @@ insert into inventory_postings(source_doc_type,source_docentry,item_code,warehou
 select save_br_delivery_transaction(jsonb_set(test_harvest_document(7,60),'{lines,0,batchNumber}','"DOC:F1:B7:2"'));
 select save_br_cleanup_transaction(jsonb_set(test_cleanup_document(7,40),'{lines,0,batchNumber}','"DOC:F1:B7:2"') || jsonb_build_object('giNo','CU-NEW-7'));
 select test_harvest_reverse_error((select id from br_delivery where gi_no='HARVEST-7'),'test','Posted Clean Up exists%');
+savepoint missing_closeout_link;
+update flock_card set status='Saved', extra=null where id=100;
+select test_harvest_reverse_error((select id from br_delivery where gi_no='HARVEST-7'),'test','Posted Clean Up exists%');
+rollback to missing_closeout_link;
 select reverse_br_cleanup_transaction((select id from br_cleanup where gi_no='CU-NEW-7'),'Void cycle 2 cleanup');
+
+-- An old Posted cleanup with a blank batch or no active lines cannot block by warehouse alone.
+update br_cleanup set from_warehouse_id=7, from_warehouse_code='B7' where gi_no='CU-TEST-7';
+savepoint legacy_cleanup;
+update br_cleanup_lines set batch_number=' ' where br_cleanup_id=(select id from br_cleanup where gi_no='CU-TEST-7');
+select reverse_br_delivery_transaction((select id from br_delivery where gi_no='HARVEST-7'),'Reverse despite older cleanup with blank batch');
+rollback to legacy_cleanup;
+update br_cleanup_lines set void='0' where br_cleanup_id=(select id from br_cleanup where gi_no='CU-TEST-7');
+select reverse_br_delivery_transaction((select id from br_delivery where gi_no='HARVEST-7'),'Reverse despite older cleanup with no active lines');
+rollback to legacy_cleanup;
+
 select reverse_br_delivery_transaction((select id from br_delivery where gi_no='HARVEST-7'),'Reverse cycle 2 harvest');
 select test_assert((select status='Posted' from br_cleanup where gi_no='CU-TEST-7'),'cycle 1 cleanup stays Posted');
 select test_assert((select status='Cancelled' from br_delivery where gi_no='HARVEST-7'),'cycle 2 harvest reverses despite carried origin');

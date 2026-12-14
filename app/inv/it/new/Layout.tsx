@@ -1408,7 +1408,9 @@ export default function NewInventoryTransfer({ mode = 'draft' }: NewInventoryTra
                 )}
               </div>
             ) : (
-              <p className="text-sm text-stone-500">This document is already posted and cannot be edited.</p>
+              <p className="text-sm text-stone-500">
+                {transfer.status === 'Cancelled' ? 'This document has been cancelled.' : 'This document is already posted and cannot be edited.'}
+              </p>
             )}
           </div>
         </div>

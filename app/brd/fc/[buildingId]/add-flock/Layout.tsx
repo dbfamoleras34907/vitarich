@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCycleMask } from '@/lib/broiler/cycleMask';
+import { formatManilaDateInput } from '@/lib/formatDate';
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
@@ -652,6 +653,7 @@ export default function Layout() {
                 <Input
                   type="date"
                   value={form.flockStartDate}
+                  max={formatManilaDateInput()}
                   onChange={event => updateFlockStartDate(event.target.value)}
                 />
               </div>

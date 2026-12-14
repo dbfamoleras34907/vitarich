@@ -2838,7 +2838,7 @@ export default function NewGoodsIssue({
               className="bg-stone-50"
             />
             <span className={getInventoryStatusBadgeClass(issue.status)}>
-              {isBroilerCycleIssue && issue.status === 'Cancelled' ? 'Void' : issue.status}
+              {isBroilerCycleIssue && issue.status === 'Cancelled' && !issue.draftCancelledAt ? 'Void' : issue.status}
             </span>
             {isCleanup && <CleanupReversalButton documentId={issue.id} documentNo={issue.giNo} status={issue.status} onReversed={() => router.push('/brd/cu')} />}
           </div>
@@ -3020,6 +3020,7 @@ export default function NewGoodsIssue({
                 issue={issue}
                 warehouseLabel={warehouseLabel}
                 farmWarehouses={deliveryFarmWarehouses}
+                buildingNameReferences={triggeredBy === 'BR-DR' ? farmWarehouses : undefined}
                 loadingBuildings={loadingEligibleBuildings}
                 loadingBatchOptions={loadingBatchOptions}
                 batchOptions={batchOptions}
@@ -3876,7 +3877,9 @@ export default function NewGoodsIssue({
                 </div>
               </PageActionBar>
             ) : (
-              <p className="text-sm text-muted-foreground">This document is already posted and cannot be edited.</p>
+              <p className="text-sm text-muted-foreground">
+                {issue.status === 'Cancelled' ? 'This document is closed.' : 'This document is already posted and cannot be edited.'}
+              </p>
             )}
           </div>
         </div>

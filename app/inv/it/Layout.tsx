@@ -1,5 +1,8 @@
 'use client'
 
+import { DraftCancelMenuItem } from '@/components/DraftCancelMenuItem'
+import { useCancelDraft } from '@/hooks/useCancelDraft'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -82,6 +85,7 @@ export default function InventoryTransferHistory() {
     [transfers],
   )
 
+  const draftAction = useCancelDraft('inventory_transfer', refresh)
   const columns = useMemo<Column<InventoryTransferTableRow>[]>(
     () => [
       {
@@ -122,7 +126,7 @@ export default function InventoryTransferHistory() {
                 type="button"
                 size="icon"
                 variant="outline"
-                disabled={row.id === null || (cannotView && canInsert)}
+                disabled={row.id === null || (cannotView && canInsert && (row.status !== 'Draft' || draftAction.denied))}
                 aria-label={`Open actions for ${row.itNo}`}
                 onClick={event => event.stopPropagation()}
               >
@@ -153,12 +157,13 @@ export default function InventoryTransferHistory() {
                 <Copy className="size-4" />
                 Duplicate
               </DropdownMenuItem>
+              <DraftCancelMenuItem id={row.id} documentNo={row.itNo} status={row.status} action={draftAction} />
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [canInsert, cannotView, router],
+    [canInsert, cannotView, draftAction, router],
   )
 
   const openNewInventoryTransfer = () => {

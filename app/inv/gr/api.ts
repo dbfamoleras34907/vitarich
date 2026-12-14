@@ -2,7 +2,7 @@
 
 import { db } from '@/lib/Supabase/supabaseClient'
 
-export type GoodsReceiptStatus = 'Draft' | 'Posted' | 'Cancelled'
+export type GoodsReceiptStatus = 'Draft' | 'Posted' | 'Cancelled' | 'Reversed'
 type GoodsReceiptDbStatus = GoodsReceiptStatus | 'Received'
 
 export type GoodsReceiptLine = {
@@ -285,6 +285,12 @@ export async function saveGoodsReceipt(receipt: GoodsReceipt) {
     : { data: null, error: null }
 
   if (previousStatus.error) throw previousStatus.error
+  if (previousStatus.data?.status === 'Cancelled') {
+    throw new Error('This draft has been cancelled. Refresh the document to continue.')
+  }
+  if (previousStatus.data?.status === 'Reversed') {
+    throw new Error('This document has been voided. Refresh the document to continue.')
+  }
 
   const wasPosted = previousStatus.data
     ? normalizeReceiptStatus(previousStatus.data.status as GoodsReceiptDbStatus) === 'Posted'

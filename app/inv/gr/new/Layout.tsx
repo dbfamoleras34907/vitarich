@@ -1878,7 +1878,11 @@ export default function NewGoodsReceive({ mode = 'draft' }: NewGoodsReceiveProps
                 )}
               </PageActionBar>
             ) : (
-              <p className="pb-3 text-sm text-muted-foreground">This document is already posted and cannot be edited.</p>
+              <p className="pb-3 text-sm text-muted-foreground">
+                {receipt.status === 'Cancelled' && 'This document has been cancelled.'}
+                {receipt.status === 'Reversed' && 'This document has been voided.'}
+                {receipt.status === 'Posted' && 'This document is already posted and cannot be edited.'}
+              </p>
             )}
           </div>
         </div>

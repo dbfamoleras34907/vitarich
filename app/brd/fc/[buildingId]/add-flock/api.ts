@@ -1,4 +1,5 @@
 import { getBroilerCycleDisplay } from '@/lib/broiler/cycleMask';
+import { formatManilaDateInput } from '@/lib/formatDate';
 import { db } from "@/lib/Supabase/supabaseClient";
 
 export const flockCardBreedComboOptions = [
@@ -610,6 +611,9 @@ export async function getFlockCardPlacement(
 export async function saveFlockCardPlacement(
   payload: FlockCardPlacementPayload,
 ): Promise<SavedFlockCardPlacement> {
+  if (payload.startDate > formatManilaDateInput()) {
+    throw new Error("Building Start Date cannot be in the future.");
+  }
   const userId = await getSessionUserId();
   const previousPlacement = payload.id ? await getFlockCardPlacement(Number(payload.id)) : null;
   if (payload.id && !previousPlacement) {

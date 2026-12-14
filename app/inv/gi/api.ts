@@ -81,6 +81,7 @@ export type GoodsIssue = {
   destination: string
   liveSalesCustomerName: string
   status: GoodsIssueStatus
+  draftCancelledAt?: string | null
   lines: GoodsIssueLine[]
   cleanupTypeAllocations?: CleanupTypeAllocation[]
   createdAt: string
@@ -88,6 +89,7 @@ export type GoodsIssue = {
 }
 
 type GoodsIssueRow = {
+  draft_cancelled_at?: string | null
   id: number
   gi_no: string
   issue_date: string
@@ -307,6 +309,7 @@ const toIssue = (
   destination: row.destination ?? '',
   liveSalesCustomerName: row.live_sales_customer_name ?? '',
   status: row.status,
+  draftCancelledAt: row.draft_cancelled_at,
   lines: lines.map(line => toIssueLine(line, row)),
   cleanupTypeAllocations: cleanupTypeAllocations.map(toCleanupTypeAllocation),
   createdAt: row.created_at,

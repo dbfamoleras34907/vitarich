@@ -223,7 +223,7 @@ export default function BreederDispatchTable() {
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => window.open(`/jmb/breederdispatch/${record.id}/print`, "_blank")}><Printer className="size-4" />Print</DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => router.push(`/jmb/breederdispatch/multiple?id=${record.id}`)}><Eye className="size-4" />{record.status === "Draft" ? "Continue / Post" : "View"}</DropdownMenuItem>
-                      {record.status === "Draft" ? <DropdownMenuItem variant="destructive" disabled={working} onSelect={() => setDiscardRecord(record)}><Trash2 className="size-4" />Discard draft</DropdownMenuItem> : null}
+                      {record.status === "Draft" ? <DropdownMenuItem variant="destructive" disabled={working} onSelect={() => setDiscardRecord(record)}><Trash2 className="size-4" />Cancel</DropdownMenuItem> : null}
                       {record.status === "Posted" && canCorrectPosted ? <DropdownMenuItem disabled={working} onSelect={() => { setCorrectionRecord(record); setCorrectedDispatchDate(record.dispatch_date.slice(0, 10)); setCorrectionReason(""); }}><Pencil className="size-4" />Correct dispatch date</DropdownMenuItem> : null}
                       {record.status === "Posted" ? <DropdownMenuItem variant="destructive" disabled={working} onSelect={() => { setCancelRecord(record); setCancelReason(""); }}><Ban className="size-4" />Cancel</DropdownMenuItem> : null}
                     </DropdownMenuContent>

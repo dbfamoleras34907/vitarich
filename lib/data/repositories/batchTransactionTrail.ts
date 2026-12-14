@@ -84,8 +84,10 @@ const postingTime = (row: InventoryPostingBatchRow) => {
   return Number.isFinite(value) ? value : 0
 }
 
-const documentKey = (sourceDocType: string, sourceDocEntry: number) =>
-  `${sourceDocType.toUpperCase()}|${sourceDocEntry}`
+const documentKey = (sourceDocType: string, sourceDocEntry: number) => {
+  const type = sourceDocType.toUpperCase()
+  return `${type === 'GOODS_RECEIPT_REVERSAL' ? 'GOODS_RECEIPT' : type}|${sourceDocEntry}`
+}
 
 export async function getBatchTransactionTrail(
   itemCode: string,
@@ -132,7 +134,7 @@ export async function getBatchTransactionTrail(
       .map(row => Number(row.source_docentry ?? 0))
       .filter(id => Number.isFinite(id) && id > 0),
   ))
-  const receiptIds = idsFor(['GOODS_RECEIPT'])
+  const receiptIds = idsFor(['GOODS_RECEIPT', 'GOODS_RECEIPT_REVERSAL'])
   const issueIds = idsFor(['GOODS_ISSUE'])
   const deliveryIds = idsFor(['BR_DELIVERY'])
   const cleanupIds = idsFor([

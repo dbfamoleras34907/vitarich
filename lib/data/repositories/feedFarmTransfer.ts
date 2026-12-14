@@ -6,7 +6,7 @@ import { getConfiguredFeedItemCodes } from '@/lib/data/repositories/feedInventor
 import { listAssignedUserFarmOptions } from '@/lib/data/repositories/farmOptions.client'
 import { getWarehouseInventoryBalances } from '@/lib/data/repositories/warehouseReport'
 
-export type FeedFarmTransferStatus = 'Draft' | 'Pending Approval' | 'Approved'
+export type FeedFarmTransferStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Cancelled'
 
 export type FeedFarmTransferFarm = {
   id: number

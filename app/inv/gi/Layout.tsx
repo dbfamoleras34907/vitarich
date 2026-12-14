@@ -1,5 +1,8 @@
 'use client'
 
+import { DraftCancelMenuItem } from '@/components/DraftCancelMenuItem'
+import { useCancelDraft } from '@/hooks/useCancelDraft'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { addDays, format } from 'date-fns'
@@ -241,6 +244,11 @@ export default function GoodsIssueHistory({
     [config.showWarehouseName, issues],
   )
 
+  const draftAction = useCancelDraft(
+    config.triggeredBy === 'BR-DR' ? 'harvest' : config.triggeredBy === 'BR-CU' ? 'cleanup' : 'goods_issue',
+    refresh,
+  )
+
   const columns = useMemo<Column<GoodsIssueTableRow>[]>(
     () => [
       {
@@ -262,7 +270,8 @@ export default function GoodsIssueHistory({
         label: 'Status',
         render: row => (
           <span className={getInventoryStatusBadgeClass(row.status)}>
-            {['BR-CU', 'BR-DR'].includes(config.triggeredBy) && row.status === 'Cancelled' ? 'Void' : row.status}
+            {['BR-CU', 'BR-DR'].includes(config.triggeredBy) && row.status === 'Cancelled' && !row.issue.draftCancelledAt
+              ? 'Void' : row.status}
           </span>
         ),
         align: 'center',
@@ -344,6 +353,7 @@ export default function GoodsIssueHistory({
                     Duplicate
                   </DropdownMenuItem>
                 )}
+                <DraftCancelMenuItem id={row.id} documentNo={row.giNo} status={row.status} action={draftAction} />
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -354,6 +364,7 @@ export default function GoodsIssueHistory({
       cannotInsert,
       cannotView,
       conVoid,
+      draftAction,
       config.basePath,
       config.documentPrefix,
       config.triggeredBy,

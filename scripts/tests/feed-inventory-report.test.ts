@@ -82,3 +82,14 @@ test('classifies Feed Farm Transfer postings as transfer movements', () => {
   assert.equal(getFeedInventoryMovementCategory(transferIn), 'Transfer In')
   assert.equal(getFeedInventoryMovementCategory(transferOut), 'Transfer Out')
 })
+
+test('a Feed Stock In void offsets receipts and on hand', () => {
+  const receipt = movement(1, '2026-11-01T08:00:00+08:00', 'GOODS_RECEIPT', 'IN', 500)
+  const reversal = movement(2, '2026-11-02T08:00:00+08:00', 'GOODS_RECEIPT_REVERSAL', 'OUT', 500)
+  const [summary] = buildFeedInventorySummaries([receipt, reversal], '2026-11-01')
+
+  assert.equal(summary.receipts, 0)
+  assert.equal(summary.otherIssues, 0)
+  assert.equal(summary.onHand, 0)
+  assert.equal(summary.movements.at(-1)?.runningOnHand, 0)
+})

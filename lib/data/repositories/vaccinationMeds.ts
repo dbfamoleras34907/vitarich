@@ -6,7 +6,7 @@ import { db } from '@/lib/Supabase/supabaseClient'
 import { getItemGroupDescendants, type ItemGroup } from '@/lib/data/repositories/itemGroups'
 
 export type VnmFmsType = 'Broiler' | 'Breeder'
-export type VnmStatus = 'Draft' | 'Posted' | 'Void'
+export type VnmStatus = 'Draft' | 'Posted' | 'Void' | 'Cancelled'
 
 export type VnmSetting = {
   id?: number

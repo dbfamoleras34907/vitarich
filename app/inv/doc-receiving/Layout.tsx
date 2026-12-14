@@ -1,5 +1,8 @@
 'use client'
 
+import { DraftCancelMenuItem } from '@/components/DraftCancelMenuItem'
+import { useCancelDraft } from '@/hooks/useCancelDraft'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -185,6 +188,7 @@ export default function GoodsReceiveHistory({
     [receipts],
   )
 
+  const draftAction = useCancelDraft('doc_placement', refresh)
   const columns = useMemo<Column<GoodsReceiptTableRow>[]>(
     () => [
       {
@@ -231,7 +235,7 @@ export default function GoodsReceiveHistory({
                 className="h-5"
                 type="button"
                 variant="outline"
-                disabled={row.id === null || (canView && canInsert)}
+                disabled={row.id === null || (canView && canInsert && (row.status !== 'Draft' || draftAction.denied))}
                 aria-label={`Open actions for ${row.grNo}`}
                 onClick={event => event.stopPropagation()}
               >
@@ -274,12 +278,13 @@ export default function GoodsReceiveHistory({
                 <Copy className="size-4" />
                 Duplicate
               </DropdownMenuItem>
+              <DraftCancelMenuItem id={row.id} documentNo={row.grNo} status={row.status} action={draftAction} />
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [canInsert, canView, canVoid, reversing, router],
+    [canInsert, canView, canVoid, draftAction, reversing, router],
   )
 
   const openNewGoodsReceipt = () => {

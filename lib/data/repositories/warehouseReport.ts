@@ -108,6 +108,11 @@ const DOCUMENT_CONFIG: Record<string, DocumentConfig> = {
 
 const PAGE_SIZE = 1000
 
+function documentType(sourceDocType: string | null) {
+  const type = String(sourceDocType ?? '').toUpperCase()
+  return type === 'GOODS_RECEIPT_REVERSAL' ? 'GOODS_RECEIPT' : type
+}
+
 function nextDayIso(value: string) {
   const date = new Date(`${value}T00:00:00`)
   date.setDate(date.getDate() + 1)
@@ -192,7 +197,7 @@ async function getDocumentLabels(postings: PostingRow[]) {
   await Promise.all(Object.entries(DOCUMENT_CONFIG).map(async ([type, config]) => {
     const ids = Array.from(new Set(
       postings
-        .filter(row => String(row.source_doc_type ?? '').toUpperCase() === type)
+        .filter(row => documentType(row.source_doc_type) === type)
         .map(row => Number(row.source_docentry ?? 0))
         .filter(id => id > 0),
     ))
@@ -470,7 +475,7 @@ export async function getWarehouseMovementReport(
     runningByKey.set(key, runningBalance)
 
     const sourceDocType = String(posting.source_doc_type ?? '')
-    const normalizedDocType = sourceDocType.toUpperCase()
+    const normalizedDocType = documentType(sourceDocType)
     const sourceDocEntry = Number(posting.source_docentry ?? 0)
     const config = DOCUMENT_CONFIG[normalizedDocType]
     const documentNo = documentLabels.get(`${normalizedDocType}|${sourceDocEntry}`)
